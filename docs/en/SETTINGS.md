@@ -2,6 +2,11 @@
 
 [← Back to the mod's page](../../README.en.md) · [All documentation](README.md) · [Русский](../SETTINGS.md)
 
+Click **EN** or **RU** at the top of the launcher to change the interface language. The mod follows the
+launcher on the next game start. To override this, set `language = en` or `language = ru` under `[mod]`
+in `tmnt2net.ini`. Set `language = auto` to follow the launcher again. Fonts without Cyrillic use English.
+This setting leaves the original game language unchanged.
+
 Almost everything is set up in the game itself, with a hint for each row. The mod writes the values to
 `tmnt2net.ini` next to `TMNT2.exe`; the same file can be edited by hand — changes in it apply at the next
 start of the game.
@@ -97,7 +102,7 @@ The file is next to `TMNT2.exe`, in the UTF-8 encoding. A key that is not in the
 | `gauges` | `corners` | `corners` — the stage gauges in the corners of the frame; `center` — in the 4:3 middle |
 | `gauges_size` | `100` | size of the gauges in percent: `100`, `85`, `70` |
 | `map` | `wide` | `wide` — the world map out to the edges of a wide screen; `center` — in the 4:3 middle with black bars |
-| `own_camera` | `1` | `1` — in network play the camera follows your hero; `0` — one for everybody |
+| `own_camera` | `1` | `1` — in network play the camera follows your hero; `0` — one for everybody. Online rides always use one camera. |
 | `camera_zoom` | `1.0` | camera zoom with the mouse wheel, `0.5` closer … `2.5` farther; remembered by itself |
 | `fov` | `1.0` | the camera's view, `0.5` … `2.0`; more is wider |
 | `antialiasing` | `4` | MSAA antialiasing: `0`, `2`, `4`, `8` |
@@ -151,7 +156,7 @@ right, `243` and `244` — the side buttons.
 | `input_delay` | `auto` | input delay at the start of a session, set by the host; `auto` — by the ping, from 2 to 10 frames. After that every player adjusts their own delay by themselves, up to 12 frames |
 | `lobby_type` | `friends` | who sees the host's game in Steam: `friends` or `public` |
 | `timeout_ms` | `8000` | a player from whom no data has come for this many milliseconds drops out |
-| `steam_invites` | `1` | accept Steam invitations while the game runs without the network |
+| `steam_invites` | `1` | `1` listens for invites during solo play unless a controller is connected at startup. `always` also listens with a controller. `0` disables background invites. Hosting and joining via Steam remain available. |
 | `wide` | `1` | `1` — in network play the frame takes the shape of your monitor; `0` — 16:9 with bars for everybody |
 | `player_id` | created by itself | the number of this PC: the host recognises a returning player by it |
 

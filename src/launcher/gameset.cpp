@@ -1,4 +1,5 @@
 // The game's settings the launcher's pages edit: see gameset.h.
+#include "common/language.h"
 #include "launcher/gameset.h"
 
 #include <windows.h>
@@ -21,12 +22,19 @@ namespace {
 
 const wchar_t kIni[] = L"tmnt2net.ini";
 
+struct Label {
+  const wchar_t* ru;
+  const wchar_t* en;
+  constexpr Label(const wchar_t* r, const wchar_t* e = nullptr) : ru(r), en(e ? e : r) {}
+  const wchar_t* get() const { return i18n::tr(ru, en); }
+};
+
 struct Choice {
-  const wchar_t* name;
+  Label name;
   const wchar_t* value;  // as tmnt2net.ini has it
 };
 struct Info {
-  const wchar_t* label;
+  Label label;
   const char* key;
   Kind kind;
   const wchar_t* section;
@@ -37,54 +45,54 @@ struct Info {
 };
 // The values are the ones the game's own pages offer (src/mod/menus.cpp).
 const Info kInfo[kRows] = {
-    {L"Окно игры", "mode", Kind::Choice, L"video", L"mode", L"borderless",
-     {{L"На весь монитор", L"borderless"}, {L"В окне", L"windowed"}}},
-    {L"Разрешение", "resolution", Kind::Choice, L"video", L"resolution", L"auto", {}},
-    {L"Формат кадра", "aspect", Kind::Choice, L"video", L"aspect", L"auto",
-     {{L"Под монитор", L"auto"}, {L"4:3 с полосами", L"4:3"}, {L"Растянуть", L"stretch"}}},
-    {L"Меню и надписи", "hud", Kind::Choice, L"video", L"hud", L"center",
-     {{L"По центру", L"center"}, {L"На всю ширину", L"stretch"}}},
-    {L"Карта мира", "map", Kind::Choice, L"video", L"map", L"wide", {{L"На весь экран", L"wide"}, {L"4:3 с полосами", L"center"}}},
-    {L"Шкалы в уровне", "gauges", Kind::Choice, L"video", L"gauges", L"corners",
-     {{L"По углам", L"corners"}, {L"Ближе к центру", L"center"}}},
-    {L"Размер шкал", "gauges_size", Kind::Choice, L"video", L"gauges_size", L"100",
+    {Label{L"Окно игры", L"Window mode"}, "mode", Kind::Choice, L"video", L"mode", L"borderless",
+     {{Label{L"На весь монитор", L"Borderless"}, L"borderless"}, {Label{L"В окне", L"Windowed"}, L"windowed"}}},
+    {Label{L"Разрешение", L"Resolution"}, "resolution", Kind::Choice, L"video", L"resolution", L"auto", {}},
+    {Label{L"Формат кадра", L"Aspect ratio"}, "aspect", Kind::Choice, L"video", L"aspect", L"auto",
+     {{Label{L"Под монитор", L"Fit screen"}, L"auto"}, {Label{L"4:3 с полосами", L"4:3 with bars"}, L"4:3"}, {Label{L"Растянуть", L"Stretch"}, L"stretch"}}},
+    {Label{L"Меню и надписи", L"Menus and text"}, "hud", Kind::Choice, L"video", L"hud", L"center",
+     {{Label{L"По центру", L"Centered"}, L"center"}, {Label{L"На всю ширину", L"Full width"}, L"stretch"}}},
+    {Label{L"Карта мира", L"World map"}, "map", Kind::Choice, L"video", L"map", L"wide", {{Label{L"На весь экран", L"Full screen"}, L"wide"}, {Label{L"4:3 с полосами", L"4:3 with bars"}, L"center"}}},
+    {Label{L"Шкалы в уровне", L"HUD position"}, "gauges", Kind::Choice, L"video", L"gauges", L"corners",
+     {{Label{L"По углам", L"Corners"}, L"corners"}, {Label{L"Ближе к центру", L"Near center"}, L"center"}}},
+    {Label{L"Размер шкал", L"HUD size"}, "gauges_size", Kind::Choice, L"video", L"gauges_size", L"100",
      {{L"100 %", L"100"}, {L"85 %", L"85"}, {L"70 %", L"70"}}},
-    {L"Сглаживание", "antialiasing", Kind::Choice, L"video", L"antialiasing", L"4",
-     {{L"Выкл", L"0"}, {L"2x", L"2"}, {L"4x", L"4"}, {L"8x", L"8"}}},
-    {L"Фильтр текстур", "anisotropy", Kind::Choice, L"video", L"anisotropy", L"16",
-     {{L"Выкл", L"0"}, {L"4x", L"4"}, {L"8x", L"8"}, {L"16x", L"16"}}},
-    {L"Резкость", "sharpen", Kind::Choice, L"video", L"sharpen", L"50",
-     {{L"Выкл", L"0"}, {L"Слабая", L"25"}, {L"Средняя", L"50"}, {L"Сильная", L"75"}, {L"Максимум", L"100"}}},
-    {L"Цвета", "colors", Kind::Choice, L"video", L"colors", L"25",
-     {{L"Как в игре", L"0"}, {L"Чуть ярче", L"25"}, {L"Яркие", L"50"}, {L"Очень яркие", L"80"}}},
-    {L"Угол камеры", "fov", Kind::Choice, L"video", L"fov", L"1.0",
-     {{L"80 %", L"0.8"}, {L"90 %", L"0.9"}, {L"Как в игре", L"1.0"}, {L"110 %", L"1.1"}, {L"120 %", L"1.2"},
+    {Label{L"Сглаживание", L"Anti-aliasing"}, "antialiasing", Kind::Choice, L"video", L"antialiasing", L"4",
+     {{Label{L"Выкл", L"Off"}, L"0"}, {L"2x", L"2"}, {L"4x", L"4"}, {L"8x", L"8"}}},
+    {Label{L"Фильтр текстур", L"Texture filter"}, "anisotropy", Kind::Choice, L"video", L"anisotropy", L"16",
+     {{Label{L"Выкл", L"Off"}, L"0"}, {L"4x", L"4"}, {L"8x", L"8"}, {L"16x", L"16"}}},
+    {Label{L"Резкость", L"Sharpness"}, "sharpen", Kind::Choice, L"video", L"sharpen", L"50",
+     {{Label{L"Выкл", L"Off"}, L"0"}, {Label{L"Слабая", L"Low"}, L"25"}, {Label{L"Средняя", L"Medium"}, L"50"}, {Label{L"Сильная", L"High"}, L"75"}, {Label{L"Максимум", L"Maximum"}, L"100"}}},
+    {Label{L"Цвета", L"Colors"}, "colors", Kind::Choice, L"video", L"colors", L"25",
+     {{Label{L"Как в игре", L"Game default"}, L"0"}, {Label{L"Чуть ярче", L"Slight boost"}, L"25"}, {Label{L"Яркие", L"Vivid"}, L"50"}, {Label{L"Очень яркие", L"Extra vivid"}, L"80"}}},
+    {Label{L"Угол камеры", L"Field of view"}, "fov", Kind::Choice, L"video", L"fov", L"1.0",
+     {{L"80 %", L"0.8"}, {L"90 %", L"0.9"}, {Label{L"Как в игре", L"Game default"}, L"1.0"}, {L"110 %", L"1.1"}, {L"120 %", L"1.2"},
       {L"130 %", L"1.3"}, {L"140 %", L"1.4"}, {L"150 %", L"1.5"}}},
-    {L"Камера в сети", "own_camera", Kind::Choice, L"video", L"own_camera", L"1",
-     {{L"На своего героя", L"1"}, {L"Одна на всех", L"0"}}},
-    {L"Синхронизация", "vsync", Kind::Choice, L"video", L"vsync", L"-1",
-     {{L"Как в игре", L"-1"}, {L"Выключена", L"0"}, {L"Включена", L"1"}}},
-    {L"Музыка", "music", Kind::Level, L"audio", L"music", L"10", {}, L"0.17.2"},
-    {L"Эффекты", "effects", Kind::Level, L"audio", L"effects", L"10", {}, L"0.17.2"},
-    {L"Голоса", "voices", Kind::Level, L"audio", L"voices", L"10", {}, L"0.17.2"},
-    {L"Режим звука", "sound_mode", Kind::Pair, L"audio", L"mode", L"stereo", {{L"Стерео", L"stereo"}, {L"Моно", L"mono"}}, L"0.17.3"},
-    {L"Заставки", "intro", Kind::Pair, L"video", L"intro", L"show", {{L"Показывать", L"show"}, {L"Пропускать", L"skip"}}},
-    {L"Игра в фоне", "background", Kind::Pair, L"video", L"background", L"pause",
-     {{L"Стоит", L"pause"}, {L"Продолжается", L"run"}}},
+    {Label{L"Камера в сети", L"Online camera"}, "own_camera", Kind::Choice, L"video", L"own_camera", L"1",
+     {{Label{L"На своего героя", L"Follow me"}, L"1"}, {Label{L"Одна на всех", L"Shared"}, L"0"}}},
+    {Label{L"Синхронизация", L"V-Sync"}, "vsync", Kind::Choice, L"video", L"vsync", L"-1",
+     {{Label{L"Как в игре", L"Game default"}, L"-1"}, {Label{L"Выключена", L"Off"}, L"0"}, {Label{L"Включена", L"On"}, L"1"}}},
+    {Label{L"Музыка", L"Music"}, "music", Kind::Level, L"audio", L"music", L"10", {}, L"0.17.2"},
+    {Label{L"Эффекты", L"Effects"}, "effects", Kind::Level, L"audio", L"effects", L"10", {}, L"0.17.2"},
+    {Label{L"Голоса", L"Voices"}, "voices", Kind::Level, L"audio", L"voices", L"10", {}, L"0.17.2"},
+    {Label{L"Режим звука", L"Sound mode"}, "sound_mode", Kind::Pair, L"audio", L"mode", L"stereo", {{Label{L"Стерео", L"Stereo"}, L"stereo"}, {Label{L"Моно", L"Mono"}, L"mono"}}, L"0.17.3"},
+    {Label{L"Заставки", L"Intros"}, "intro", Kind::Pair, L"video", L"intro", L"show", {{Label{L"Показывать", L"Show"}, L"show"}, {Label{L"Пропускать", L"Skip"}, L"skip"}}},
+    {Label{L"Игра в фоне", L"In background"}, "background", Kind::Pair, L"video", L"background", L"pause",
+     {{Label{L"Стоит", L"Pause"}, L"pause"}, {Label{L"Продолжается", L"Keep playing"}, L"run"}}},
 };
 
 // The key table's actions (the page's order) and their places in the game's table: attack, strong
 // attack, shuriken, jump, dash, guard, hero change, camera, information, up, down, left, right.
 constexpr int kSlots = kKeyActions;
 const struct {
-  const wchar_t* label;
+  Label label;
   const char* key;
   int slot;
 } kActions[kKeyActions] = {
-    {L"Вверх", "up", 9},           {L"Вниз", "down", 10},         {L"Влево", "left", 11},      {L"Вправо", "right", 12},
-    {L"Прыжок", "jump", 3},        {L"Атака", "attack", 0},       {L"Сильная атака", "strong", 1},
-    {L"Сюрикен", "shuriken", 2},   {L"Подкат", "dash", 4},        {L"Блок", "guard", 5},
-    {L"Смена героя", "change", 6}, {L"Камера", "camera", 7},      {L"Информация", "info", 8},
+    {Label{L"Вверх", L"Up"}, "up", 9},           {Label{L"Вниз", L"Down"}, "down", 10},         {Label{L"Влево", L"Left"}, "left", 11},      {Label{L"Вправо", L"Right"}, "right", 12},
+    {Label{L"Прыжок", L"Jump"}, "jump", 3},        {Label{L"Атака", L"Attack"}, "attack", 0},       {Label{L"Сильная атака", L"Strong attack"}, "strong", 1},
+    {Label{L"Сюрикен", L"Shuriken"}, "shuriken", 2},   {Label{L"Подкат", L"Dash"}, "dash", 4},        {Label{L"Блок", L"Guard"}, "guard", 5},
+    {Label{L"Смена героя", L"Switch hero"}, "change", 6}, {Label{L"Камера", L"Camera"}, "camera", 7},      {Label{L"Информация", L"Info"}, "info", 8},
 };
 // The ready layouts (src/mod/input.cpp): the game's own, and WASD with the mouse.
 constexpr int kLayouts[2][kSlots] = {
@@ -100,13 +108,13 @@ constexpr unsigned char kAllowed[] = {
     0x4F, 0x50, 0x51, 0x52, 0x53, 0x57, 0x58, 0x9D, 0xB5, 0xB8, 0xC7, 0xC9, 0xCF, 0xD1, 0xD2, 0xD3};
 // Two players at one keyboard (src/mod/pads.cpp): the left half's key and the right one's.
 const struct {
-  const wchar_t* label;
-  const wchar_t* keys;
+  Label label;
+  Label keys;
 } kHalves[kHalfRows] = {
-    {L"Ходить", L"WASD · стрелки"},  {L"Атака", L"F · Num 1"},            {L"Сильная атака", L"G · Num 2"},
-    {L"Прыжок", L"Пробел · Num 0"},  {L"Сюрикен", L"R · Num 5"},          {L"Подкат", L"Q · Num 4"},
-    {L"Блок", L"E · Num 6"},         {L"Смена героя", L"Л. Shift · Num 3"}, {L"Камера", L"X · Num 9"},
-    {L"Информация", L"Z · Num 7"},   {L"Start", L"Tab · Num Enter"},      {L"Select", L"` · Num -"},
+    {Label{L"Ходить", L"Move"}, Label{L"WASD · стрелки", L"WASD · arrows"}},  {Label{L"Атака", L"Attack"}, L"F · Num 1"},            {Label{L"Сильная атака", L"Strong attack"}, L"G · Num 2"},
+    {Label{L"Прыжок", L"Jump"}, Label{L"Пробел · Num 0", L"Space · Num 0"}},  {Label{L"Сюрикен", L"Shuriken"}, L"R · Num 5"},          {Label{L"Подкат", L"Dash"}, L"Q · Num 4"},
+    {Label{L"Блок", L"Guard"}, L"E · Num 6"},         {Label{L"Смена героя", L"Switch hero"}, Label{L"Л. Shift · Num 3", L"Left Shift · Num 3"}}, {Label{L"Камера", L"Camera"}, L"X · Num 9"},
+    {Label{L"Информация", L"Info"}, L"Z · Num 7"},   {L"Start", L"Tab · Num Enter"},      {L"Select", L"` · Num -"},
 };
 
 struct Res {
@@ -184,7 +192,7 @@ bool ready() {
     // The folder is closed to this user: the change goes where Windows would put the game's own.
     const std::wstring copy = stored(g.dir);
     const size_t slash = copy.find_last_of(L'\\');
-    const wchar_t* closed = L"Папка игры закрыта для записи: запустите лаунчер от имени администратора.";
+    const wchar_t* closed = i18n::tr(L"Папка игры закрыта для записи: запустите лаунчер от имени администратора.", L"Game folder is read-only. Run the launcher as administrator.");
     if (copy.empty() || slash == std::wstring::npos) {
       g.error = closed;
       return false;
@@ -223,7 +231,7 @@ bool put(const wchar_t* section, const wchar_t* key, const std::wstring& value) 
   if (g.canned) return true;
   if (!ready()) return false;
   if (WritePrivateProfileStringW(section, key, value.c_str(), g.ini.c_str())) return true;
-  g.error = L"tmnt2net.ini не записался (ошибка " + std::to_wstring(GetLastError()) + L").";
+  g.error = i18n::tr(L"tmnt2net.ini не записался (ошибка ", L"Could not save tmnt2net.ini (error ") + std::to_wstring(GetLastError()) + L").";
   return false;
 }
 
@@ -272,8 +280,8 @@ void make_resolutions(const std::wstring& now) {
   });
   sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
   g.res.clear();
-  g.res.push_back({L"Как монитор", L"auto"});
-  if (now == L"game") g.res.push_back({L"Из TMNT2.ini", L"game"});
+  g.res.push_back({i18n::tr(L"Как монитор", L"Desktop"), L"auto"});
+  if (now == L"game") g.res.push_back({i18n::tr(L"Из TMNT2.ini", L"From TMNT2.ini"), L"game"});
   g.cur[kResolution] = now == L"game" ? 1 : 0;
   for (const auto& s : sizes) {
     if (own && s.first == w && s.second == h) g.cur[kResolution] = static_cast<int>(g.res.size());
@@ -372,7 +380,7 @@ const std::wstring& error() { return g.error; }
 std::wstring ini_file() { return g.ini; }
 
 Kind kind(Row r) { return kInfo[r].kind; }
-const wchar_t* label(Row r) { return kInfo[r].label; }
+const wchar_t* label(Row r) { return kInfo[r].label.get(); }
 const char* key(Row r) { return kInfo[r].key; }
 bool usable(Row r) { return g.mod && !needs_mod(r); }
 
@@ -387,8 +395,8 @@ int value(Row r) { return g.cur[r]; }
 std::wstring name(Row r, int v) {
   if (v < 0 || v >= count(r)) return L"";
   if (r == kResolution) return g.res[v].name;
-  if (kInfo[r].kind == Kind::Level) return v == 0 ? std::wstring(L"без звука") : std::to_wstring(v) + L" из 10";
-  return kInfo[r].choices[v].name;
+  if (kInfo[r].kind == Kind::Level) return v == 0 ? std::wstring(i18n::tr(L"без звука", L"muted")) : std::to_wstring(v) + i18n::tr(L" из 10", L" of 10");
+  return kInfo[r].choices[v].name.get();
 }
 
 bool set(Row r, int v) {
@@ -417,30 +425,30 @@ bool reset(int page) {
 
 // --- УПРАВЛЕНИЕ -----------------------------------------------------------------------------------------
 
-const wchar_t* action_label(int action) { return kActions[action].label; }
+const wchar_t* action_label(int action) { return kActions[action].label.get(); }
 const char* action_key(int action) { return kActions[action].key; }
 int key_code(int action) { return g.key[kActions[action].slot]; }
 
 std::wstring key_name(int code) {
-  static const struct {
+  const struct {
     int code;
     const wchar_t* name;
   } kNames[] = {
       {0x01, L"Esc"},         {0x0C, L"-"},            {0x0D, L"="},          {0x0E, L"Backspace"},
       {0x0F, L"Tab"},         {0x1A, L"["},            {0x1B, L"]"},          {0x1C, L"Enter"},
-      {0x1D, L"Левый Ctrl"},  {0x27, L";"},            {0x28, L"'"},          {0x29, L"`"},
-      {0x2A, L"Левый Shift"}, {0x2B, L"\\"},           {0x33, L","},          {0x34, L"."},
-      {0x35, L"/"},           {0x36, L"Правый Shift"}, {0x37, L"Num *"},      {0x38, L"Левый Alt"},
-      {0x39, L"Пробел"},      {0x3A, L"Caps Lock"},    {0x45, L"Num Lock"},   {0x46, L"Scroll Lock"},
+      {0x1D, i18n::tr(L"Левый Ctrl", L"Left Ctrl")},  {0x27, L";"},            {0x28, L"'"},          {0x29, L"`"},
+      {0x2A, i18n::tr(L"Левый Shift", L"Left Shift")}, {0x2B, L"\\"},           {0x33, L","},          {0x34, L"."},
+      {0x35, L"/"},           {0x36, i18n::tr(L"Правый Shift", L"Right Shift")}, {0x37, L"Num *"},      {0x38, i18n::tr(L"Левый Alt", L"Left Alt")},
+      {0x39, i18n::tr(L"Пробел", L"Space")},      {0x3A, L"Caps Lock"},    {0x45, L"Num Lock"},   {0x46, L"Scroll Lock"},
       {0x47, L"Num 7"},       {0x48, L"Num 8"},        {0x49, L"Num 9"},      {0x4A, L"Num -"},
       {0x4B, L"Num 4"},       {0x4C, L"Num 5"},        {0x4D, L"Num 6"},      {0x4E, L"Num +"},
       {0x4F, L"Num 1"},       {0x50, L"Num 2"},        {0x51, L"Num 3"},      {0x52, L"Num 0"},
       {0x53, L"Num ."},       {0x57, L"F11"},          {0x58, L"F12"},        {0x9C, L"Num Enter"},
-      {0x9D, L"Правый Ctrl"}, {0xB5, L"Num /"},        {0xB8, L"Правый Alt"}, {0xC5, L"Pause"},
-      {0xC7, L"Home"},        {0xC8, L"Стрелка вверх"}, {0xC9, L"Page Up"},   {0xCB, L"Стрелка влево"},
-      {0xCD, L"Стрелка вправо"}, {0xCF, L"End"},       {0xD0, L"Стрелка вниз"}, {0xD1, L"Page Down"},
-      {0xD2, L"Insert"},      {0xD3, L"Delete"},       {0xDB, L"Левый Win"},  {0xDC, L"Правый Win"},
-      {kMouseLeft, L"ЛКМ"},   {kMouseRight, L"ПКМ"},   {kMouse4, L"Мышь 4"},  {kMouse5, L"Мышь 5"}};
+      {0x9D, i18n::tr(L"Правый Ctrl", L"Right Ctrl")}, {0xB5, L"Num /"},        {0xB8, i18n::tr(L"Правый Alt", L"Right Alt")}, {0xC5, L"Pause"},
+      {0xC7, L"Home"},        {0xC8, i18n::tr(L"Стрелка вверх", L"Up arrow")}, {0xC9, L"Page Up"},   {0xCB, i18n::tr(L"Стрелка влево", L"Left arrow")},
+      {0xCD, i18n::tr(L"Стрелка вправо", L"Right arrow")}, {0xCF, L"End"},       {0xD0, i18n::tr(L"Стрелка вниз", L"Down arrow")}, {0xD1, L"Page Down"},
+      {0xD2, L"Insert"},      {0xD3, L"Delete"},       {0xDB, i18n::tr(L"Левый Win", L"Left Win")},  {0xDC, i18n::tr(L"Правый Win", L"Right Win")},
+      {kMouseLeft, i18n::tr(L"ЛКМ", L"LMB")},   {kMouseRight, i18n::tr(L"ПКМ", L"RMB")},   {kMouse4, i18n::tr(L"Мышь 4", L"Mouse 4")},  {kMouse5, i18n::tr(L"Мышь 5", L"Mouse 5")}};
   for (const auto& k : kNames)
     if (k.code == code) return k.name;
   static const wchar_t kLetters[] = L"QWERTYUIOP\0\0\0\0ASDFGHJKL";  // 0x10..0x26
@@ -450,7 +458,7 @@ std::wstring key_name(int code) {
   if (code >= 0x3B && code <= 0x44) return L"F" + std::to_wstring(code - 0x3B + 1);
   if (code <= 0) return L"—";
   wchar_t buf[16];
-  swprintf(buf, 16, L"код 0x%02X", code);
+  swprintf(buf, 16, i18n::tr(L"код 0x%02X", L"code 0x%02X"), code);
   return buf;
 }
 
@@ -504,8 +512,8 @@ bool set_keyboard_players(int n) {
   return put(L"input", L"keyboard_players", std::to_wstring(n)) || failed();
 }
 
-const wchar_t* half_label(int row) { return kHalves[row].label; }
-const wchar_t* half_keys(int row) { return kHalves[row].keys; }
+const wchar_t* half_label(int row) { return kHalves[row].label.get(); }
+const wchar_t* half_keys(int row) { return kHalves[row].keys.get(); }
 
 }  // namespace gset
 }  // namespace lz

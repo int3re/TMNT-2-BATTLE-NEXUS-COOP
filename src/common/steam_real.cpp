@@ -1,6 +1,7 @@
 // Real Steam: start-up (AppID 480, delay-loaded steam_api.dll) and the
 // ISteamNetworkingMessages backend of the Steam transport. Built only with the
 // Steamworks SDK (steam_stub.cpp otherwise).
+#include "common/language.h"
 #include <windows.h>
 
 #include <steam/steam_api.h>
@@ -26,7 +27,7 @@ namespace real {
 namespace {
 
 bool g_ready = false;
-std::string g_reason = "Steam ещё не запускался";
+std::string g_reason;
 
 // Folder of a module, with a trailing backslash.
 std::wstring dir_of(HMODULE m) {
@@ -59,16 +60,16 @@ bool load_dll() {
   if (!h) {
     if (err == ERROR_BAD_EXE_FORMAT)
       fail("steam_api.dll is not a 32-bit DLL (take redistributable_bin/steam_api.dll, not win64)",
-           "steam_api.dll не той разрядности (нужна 32-битная)");
+           i18n::tr("steam_api.dll не той разрядности (нужна 32-битная)", "32-bit steam_api.dll required"));
     else
-      fail("steam_api.dll not found next to tmnt2net", "нет steam_api.dll рядом с tmnt2net");
+      fail("steam_api.dll not found next to tmnt2net", i18n::tr("нет steam_api.dll рядом с tmnt2net", "steam_api.dll missing from game folder"));
     return false;
   }
   bool init_export = GetProcAddress(h, "SteamInternal_SteamAPI_Init") ||
                      GetProcAddress(h, "SteamAPI_Init");
   if (!init_export || !GetProcAddress(h, "SteamAPI_RunCallbacks") ||
       !GetProcAddress(h, "SteamInternal_FindOrCreateUserInterface")) {
-    fail("steam_api.dll is too old for this build", "steam_api.dll слишком старая");
+    fail("steam_api.dll is too old for this build", i18n::tr("steam_api.dll слишком старая", "steam_api.dll is too old"));
     return false;
   }
   return true;
@@ -249,7 +250,7 @@ bool boot() {
   if (g_ready) return true;
   if (!load_dll()) return false;
   if (!running_seh()) {
-    fail("the Steam client is not running", "Steam не запущен");
+    fail("the Steam client is not running", i18n::tr("Steam не запущен", "Steam is not running"));
     return false;
   }
   set_env();
@@ -263,7 +264,7 @@ bool boot() {
   if (r != 1) {
     char line[1200];
     snprintf(line, sizeof(line), "SteamAPI_Init failed%s%s", msg[0] ? ": " : "", msg);
-    fail(line, "Steam не дал подключиться (см. tmnt2net.log)");
+    fail(line, i18n::tr("Steam не дал подключиться (см. tmnt2net.log)", "Steam connection failed. Check tmnt2net.log."));
     return false;
   }
   g_ready = true;
@@ -286,7 +287,9 @@ void shutdown() {
   LOGI("Steam shut down");
 }
 
-std::string unavailable_reason() { return g_reason; }
+std::string unavailable_reason() {
+  return g_reason.empty() ? i18n::tr("Steam ещё не запускался", "Steam has not started yet") : g_reason;
+}
 
 uint64_t my_id() {
   return g_ready && SteamUser() ? SteamUser()->GetSteamID().ConvertToUint64() : 0;

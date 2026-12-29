@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/menus.h"
 
 #include <windows.h>
@@ -575,7 +576,7 @@ void page_draw() {
       continue;
     }
     const Row& r = *l.r;
-    const wchar_t* own = r.game_text && oGetText ? oGetText(r.game_text) : nullptr;  // the game's own words
+    const wchar_t* own = !i18n::english && r.game_text && oGetText ? oGetText(r.game_text) : nullptr;  // the game's own words
     ui.text(own && *own ? std::wstring(own) : T(r.ru, r.en), w.x0 + 34, y, h, chosen ? pageui::pulse() : pageui::kItem);
     std::wstring v = T(r.choices[r.cur].ru, r.choices[r.cur].en);
     bool waits = &r == g_res_row ? r.cur != g_res_applied : !r.live && r.cur != r.start;

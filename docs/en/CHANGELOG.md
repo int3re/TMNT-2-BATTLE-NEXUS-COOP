@@ -2,11 +2,12 @@
 
 [← Back to the mod's page](../../README.en.md) · [All documentation](README.md) · [Русский](../CHANGELOG.md)
 
-The current version is **0.17.3**. A detailed description of every version for players is in
+The current version is **0.18.0**. A detailed description of every version for players is in
 [`dist/README.md`](../../dist/README.md) and is installed together with the mod.
 
 - [Version compatibility in network play](#version-compatibility-in-network-play)
 - [Launcher](#launcher)
+- [0.18.0](#0180)
 - [0.17 — smooth play over the network](#017--smooth-play-over-the-network)
 - [0.16 — everything in the game's menus](#016--everything-in-the-games-menus)
 - [0.13 – 0.15 — network play without a restart](#013--015--network-play-without-a-restart)
@@ -21,7 +22,8 @@ with another version and says why.
 
 | Mod versions | Protocol |
 |---|---|
-| **0.17.1 – 0.17.3** | 16 |
+| **0.18.0** | 17 |
+| 0.17.1 – 0.17.3 | 16 |
 | 0.17.0 | 15 |
 | 0.16.6 – 0.16.7 | 14 |
 | 0.16.4 – 0.16.5 | 13 |
@@ -44,6 +46,10 @@ those who have them installed.
 ## Launcher
 
 The launcher has versions of its own: it is updated separately from the mod.
+
+### 1.3.2 — 30 December 2026
+- The launcher loads system libraries without picking up the game's ASI loader when placed beside TMNT2.exe.
+- EN/RU switches the interface language. The mod follows this setting by default.
 
 ### 1.3.1 — 21 November 2026
 - **The news is on a sheet with a bandana**, as in the launcher of the first game: a sheet of paper slightly
@@ -95,6 +101,12 @@ The launcher has versions of its own: it is updated separately from the mod.
 - It waits for the game to close if an update arrives while the game is open.
 - A proxy for GitHub: as in Windows, a VPN client on this PC, or your own address.
 - Releases of the mod come with `tmnt2net-latest.json`, the release description for the launcher.
+
+## 0.18.0
+- **Protocol 17** requires everyone to update. Online rides use one camera to prevent effects on stage 3-2 from changing the simulation on one PC.
+- A returning player can request missing frames. Automatic rejoin uses the same Steam lobby. Late packets from a player who left no longer restore their slot.
+- When a controller is connected at startup, Steam initialization waits for a network action. SDL can also read compatible devices through Raw Input.
+- English network messages and mod menus follow the launcher language or `[mod] language` in `tmnt2net.ini`.
 
 ## 0.17 — smooth play over the network
 

@@ -11,6 +11,7 @@
 //   - optional loss of unreliable messages and a fixed one-way latency.
 // It tests tmnt2net's logic, not Steam itself: the real relay, NAT traversal and
 // steam_api.dll still need two real accounts.
+#include "common/language.h"
 #include <winsock2.h>
 #include <windows.h>
 
@@ -462,11 +463,11 @@ class Browser final : public lobby::IBrowser {
       f.is_friend = kv["type"] != "public";
       f.seen_ms = now;
       if (kv["proto"] != std::to_string(tmnp::kVersion))
-        f.why_not = "другая версия tmnt2net (протокол " + kv["proto"] + ")";
+        f.why_not = i18n::tr("другая версия tmnt2net (протокол ", "different mod version (protocol ") + kv["proto"] + ")";
       else if (!my_exe16_.empty() && !kv["exe"].empty() && kv["exe"] != my_exe16_)
-        f.why_not = "другой TMNT2.exe";
+        f.why_not = i18n::tr("другой TMNT2.exe", "different TMNT2.exe");
       else if (f.host_id == g.id)
-        f.why_not = "это вы";
+        f.why_not = i18n::tr("это вы", "your game");
       else
         f.compatible = true;
       list_.push_back(f);
@@ -480,18 +481,18 @@ class Browser final : public lobby::IBrowser {
     LOGI("Steam: joining lobby %llu (mock)", (unsigned long long)lobby);
     Kv kv;
     if (!read_kv(lobby_path(lobby), kv)) {
-      finish(false, lobby, 0, "Лобби больше нет: хост вышел из игры.");
+      finish(false, lobby, 0, i18n::tr("Лобби больше нет: хост вышел из игры.", "The host closed the lobby."));
       return;
     }
     if (kv["tmnt2net"] != "1") {
-      finish(false, lobby, 0, "Это не лобби tmnt2net: игрок в Steam запустил что-то другое.");
+      finish(false, lobby, 0, i18n::tr("Это не лобби tmnt2net: игрок в Steam запустил что-то другое.", "This is not a tmnt2net lobby."));
       return;
     }
     std::vector<uint64_t> members = fresh_members(lobby);
     size_t others = 0;  // (the host is not a member file: up to three guests, as a real lobby of four)
     for (uint64_t m : members) others += m != g.id ? 1 : 0;
     if (others >= 3) {
-      finish(false, lobby, 0, "В лобби уже четыре игрока.");
+      finish(false, lobby, 0, i18n::tr("В лобби уже четыре игрока.", "All four slots are taken."));
       return;
     }
     joined_ = lobby;

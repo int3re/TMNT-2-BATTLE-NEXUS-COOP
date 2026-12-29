@@ -121,6 +121,19 @@ python tools/gen_postfx.py
 
 The script calls `D3DCompile` from the system's `d3dcompiler_47.dll`.
 
+## Testing stage 3-2
+
+After building Release, run the following in PowerShell from the repository root.
+
+```powershell
+.\tools\check_ride.ps1 -GameDir 'D:\Games\Battle Nexus'
+```
+
+The game and build directory must be on the same volume for hard links to the game archives. The test
+uses two isolated, muted instances in `build/ride-*` with virtual controllers and the local Steam mock.
+It induces one desync, interrupts the connection during rejoin, checks that the missing frames arrive
+and compares both simulation logs. Logs remain in the test directory.
+
 ## A new version
 
 1. The version number is in `src/common/version.h`.
@@ -129,7 +142,7 @@ The script calls `D3DCompile` from the system's `d3dcompiler_47.dll`.
    [architecture page](ARCHITECTURE.md#protocol-version).
 3. Describe the changes in `dist/README.md` and in the [changelog](CHANGELOG.md).
 4. Fill in `dist/release.json`: the version, the protocol, the date, a heading and up to four short notes —
-   the [launcher](LAUNCHER.md) shows them; add the new version to `protocols`.
+   the [launcher](LAUNCHER.md) shows them. Include `title_en` and `notes_en` and add the version to `protocols`.
 5. Build `Release` and make the release description for the launcher:
 
    ```

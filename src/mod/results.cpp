@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/results.h"
 
 #include <windows.h>
@@ -18,6 +19,7 @@ namespace results {
 namespace {
 
 constexpr int kChars = 8;  // character ids 0..7 (retail order: Leo, Raph, Mikey, Don, Splinter, Casey, Karai, Slashuur)
+const wchar_t* const kNamesEn[kChars] = {L"Leo", L"Raph", L"Mikey", L"Donnie", L"Splinter", L"Casey", L"Karai", L"Slashuur"};
 const wchar_t* const kCharNames[kChars] = {L"Лео", L"Раф", L"Майки", L"Донни", L"Сплинтер", L"Кейси", L"Караи", L"Слашур"};
 
 // By character (in co-op each player has a turtle of their own).
@@ -171,7 +173,7 @@ void draw() {
     if (i % 2 == 0) ui.rect(x0 + 6, y - 4, x1 - 6, y + 14, 0x30204818);
     std::wstring n = gamefont::name(r.name);
     if (n.empty()) n = T(u8"ИГРОК ", "PLAYER ") + std::to_wstring(i + 1);
-    std::wstring who = r.chr >= 0 && r.chr < kChars ? L"  (" + gamefont::say(kCharNames[r.chr]) + L")" : L"";
+    std::wstring who = r.chr >= 0 && r.chr < kChars ? L"  (" + gamefont::say(i18n::tr(kCharNames[r.chr], kNamesEn[r.chr])) + L")" : L"";
     while (n.size() > 3 && pageui::width(n + who, 14.5f) > 196) n.pop_back();  // (a long name: its start)
     ui.text(n + who, x0 + 14, y, 14.5f, pageui::kText);
     const int values[5] = {r.s.hits, r.s.blocks, r.s.taken, r.down, r.woke};

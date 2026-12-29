@@ -6,6 +6,7 @@
 // Installing puts the files next to TMNT2.exe; TMNT2.exe and the game's data are never touched. Every
 // installed file and every backup is listed in tmnt2net-install.txt in the game folder; removing the mod
 // removes exactly those and puts the backups back.
+#include "common/language.h"
 #include "launcher/launcher.h"
 
 #include <cstring>
@@ -115,15 +116,15 @@ Result put(const std::wstring& dir, const std::wstring& name, const void* data, 
     CreateDirectoryW(bdir.c_str(), nullptr);
     if (!MoveFileExW(dst.c_str(), join(bdir, name).c_str(), MOVEFILE_REPLACE_EXISTING)) {
       DWORD e = GetLastError();
-      log += L"не удалось сохранить прежний " + name + L": " + error_text(e) + L"\n";
+      log += i18n::tr(L"не удалось сохранить прежний ", L"could not back up ") + name + L": " + error_text(e) + L"\n";
       return e == ERROR_ACCESS_DENIED ? Result::Denied : Result::Failed;
     }
     list.backups.emplace_back(name, std::wstring(kBackupDir) + L"\\" + name);
-    log += L"прежний " + name + L" сохранён в " + kBackupDir + L"\\\n";
+    log += i18n::tr(L"прежний ", L"previous ") + name + i18n::tr(L" сохранён в ", L" backed up to ") + kBackupDir + L"\\\n";
   }
   DWORD err = 0;
   if (!write_file(dst, data, size, err)) {
-    log += L"не удалось записать " + name + L": " + error_text(err) + L"\n";
+    log += i18n::tr(L"не удалось записать ", L"could not write ") + name + L": " + error_text(err) + L"\n";
     return err == ERROR_ACCESS_DENIED ? Result::Denied : Result::Failed;
   }
   if (!list.has(name)) list.files.push_back(name);
@@ -206,15 +207,15 @@ bool Package::open(const std::wstring& file) {
 
 Result install(const Package& p, const std::wstring& dir, std::wstring& log) {
   if (!exists(join(dir, kExe))) {
-    log += L"в папке нет TMNT2.exe\n";
+    log += i18n::tr(L"в папке нет TMNT2.exe\n", L"missing TMNT2.exe in folder\n");
     return Result::Failed;
   }
   if (core::game_running(dir)) {
-    log += L"игра сейчас запущена: закройте её и повторите\n";
+    log += i18n::tr(L"игра сейчас запущена: закройте её и повторите\n", L"game running. Close it and retry\n");
     return Result::Failed;
   }
-  log += core::exe_supported(dir) ? L"TMNT2.exe: та версия, с которой работает мод\n"
-                                  : L"TMNT2.exe другого издания: мод его не изменит и в игре ничего не включит\n";
+  log += core::exe_supported(dir) ? i18n::tr(L"TMNT2.exe: та версия, с которой работает мод\n", L"TMNT2.exe supported\n")
+                                  : i18n::tr(L"TMNT2.exe другого издания: мод его не изменит и в игре ничего не включит\n", L"unknown TMNT2.exe. The mod will remain inactive\n");
   List list;
   list.load(dir);
   Result r = Result::Ok;
@@ -224,15 +225,15 @@ Result install(const Package& p, const std::wstring& dir, std::wstring& log) {
     const void* data = e.text.data();
     DWORD size = static_cast<DWORD>(e.text.size());
     if (e.id && !p.bytes(e.id, data, size)) {
-      log += L"в лаунчере нет файла " + e.name + L"\n";
+      log += i18n::tr(L"в лаунчере нет файла ", L"missing file in launcher: ") + e.name + L"\n";
       r = Result::Failed;
       break;
     }
     if (e.loader && exists(dst) && !list.has(e.name) && !same_bytes(dst, data, size) &&
         read_all(dst).find("IsUltimateASILoader") != std::string::npos) {
-      log += e.name + L": уже стоит Ultimate ASI Loader, используется он\n";
+      log += e.name + i18n::tr(L": уже стоит Ultimate ASI Loader, используется он\n", L" already uses Ultimate ASI Loader\n");
     } else if (e.keep && exists(dst)) {
-      log += e.name + L": оставлены ваши настройки\n";
+      log += e.name + i18n::tr(L": оставлены ваши настройки\n", L" kept existing settings\n");
       if (!list.has(e.name)) list.files.push_back(e.name);
     } else if (e.if_missing && exists(dst)) {
       // (there already: left as it is)
@@ -247,11 +248,11 @@ Result install(const Package& p, const std::wstring& dir, std::wstring& log) {
 Result uninstall(const std::wstring& dir, std::wstring& log) {
   List list;
   if (!list.load(dir)) {
-    log += std::wstring(L"в папке нет ") + kList + L": мод сюда этим способом не ставился\n";
+    log += std::wstring(i18n::tr(L"в папке нет ", L"missing file in folder: ")) + kList + i18n::tr(L": мод сюда этим способом не ставился\n", L". No installation record found\n");
     return Result::Failed;
   }
   if (core::game_running(dir)) {
-    log += L"игра сейчас запущена: закройте её и повторите\n";
+    log += i18n::tr(L"игра сейчас запущена: закройте её и повторите\n", L"game running. Close it and retry\n");
     return Result::Failed;
   }
   Result r = Result::Ok;
@@ -260,19 +261,19 @@ Result uninstall(const std::wstring& dir, std::wstring& log) {
     if (!plain_name(f)) continue;
     if (exists(p) && !DeleteFileW(p.c_str())) {
       DWORD e = GetLastError();
-      log += L"не удалось удалить " + f + L": " + error_text(e) + L"\n";
+      log += i18n::tr(L"не удалось удалить ", L"could not remove ") + f + L": " + error_text(e) + L"\n";
       r = e == ERROR_ACCESS_DENIED ? Result::Denied : Result::Failed;
     } else {
-      log += L"удалён " + f + L"\n";
+      log += i18n::tr(L"удалён ", L"removed ") + f + L"\n";
     }
   }
   if (r == Result::Ok) {
     for (auto& b : list.backups)
       if (plain_name(b.first) && MoveFileExW(join(dir, b.second).c_str(), join(dir, b.first).c_str(), MOVEFILE_REPLACE_EXISTING))
-        log += L"возвращён прежний " + b.first + L"\n";
+        log += i18n::tr(L"возвращён прежний ", L"restored previous ") + b.first + L"\n";
     // What the mod made itself while the game ran (the player's own save stays).
     for (const wchar_t* extra : {L"tmnt2net.log", L"tmnt2net-sim.log", L"tmntsave-net.dat"})
-      if (DeleteFileW(join(dir, extra).c_str())) log += std::wstring(L"удалён ") + extra + L"\n";
+      if (DeleteFileW(join(dir, extra).c_str())) log += std::wstring(i18n::tr(L"удалён ", L"removed ")) + extra + L"\n";
     RemoveDirectoryW(join(dir, kBackupDir).c_str());  // only if empty
     DeleteFileW(join(dir, kList).c_str());
   }

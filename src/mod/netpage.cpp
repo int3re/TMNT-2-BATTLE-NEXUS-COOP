@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/netpage.h"
 
 #define DIRECTINPUT_VERSION 0x0800
@@ -277,13 +278,13 @@ void act(const Row& row, const netplay::LobbyView& v) {
     case kCopyCode:
       gamefont::sound(1);
       to_clipboard(v.code);
-      overlay::notify(L"Код скопирован: отправьте его другу.", 4.0, 0xFF8CFF8C);
+      overlay::notify(i18n::tr(L"Код скопирован: отправьте его другу.", L"Code copied. Send it to your friend."), 4.0, 0xFF8CFF8C);
       break;
     case kInvite:
       gamefont::sound(1);
       netplay::lobby_invite(row.arg);
       g_called.insert(row.arg);
-      overlay::notify(L"Приглашение отправлено: " + row.label, 4.0, 0xFF8CFF8C);
+      overlay::notify(i18n::tr(L"Приглашение отправлено: ", L"Invite sent to ") + row.label, 4.0, 0xFF8CFF8C);
       break;
     case kPick:
       gamefont::sound(1);

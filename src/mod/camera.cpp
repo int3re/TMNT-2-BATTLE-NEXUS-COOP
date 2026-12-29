@@ -430,7 +430,20 @@ bool __fastcall hkBegin(uint8_t* ccam, void* edx) {
   if (cam && !fixes::quitting() && g_nswaps < 4) {
     s.ccam = ccam;
     s.camera = cam;
-    if (map && ccam == patch::read<uint8_t*>(reinterpret_cast<uintptr_t>(map) + game::kMapCamCamera)) {
+    bool stage = map && ccam == patch::read<uint8_t*>(reinterpret_cast<uintptr_t>(map) + game::kMapCamCamera);
+    // On rides (notably 3-2), visible effects consume the game's RNG. Moving
+    // the camera or changing its frustum for just the draw already changes
+    // the next logic frame. Replay must see the same view as live play.
+    bool ride = stage && netplay::active() &&
+                reinterpret_cast<int(__fastcall*)(void*, void*)>(game::kPpGetStageMode)(
+                    reinterpret_cast<void*>(game::kPlayParam), nullptr) == game::kStageModeRide;
+    if (ride) {
+      if (!g_view.fresh) g_view = View{};
+      static bool logged = false;
+      if (!logged) LOGI("camera: network ride uses the shared stage view at frame %u", sim::frame());
+      logged = true;
+    }
+    if (stage && !ride) {
       void* frame = patch::read<void*>(reinterpret_cast<uintptr_t>(cam) + game::kRwObjectParent);
       if (frame) {
         RwMatrix gm = patch::read<RwMatrix>(reinterpret_cast<uintptr_t>(frame) + game::kRwFrameModelling);
@@ -443,7 +456,7 @@ bool __fastcall hkBegin(uint8_t* ccam, void* edx) {
       }
     }
     V2 draw;
-    if (!is_2d_camera(ccam) && draw_window(cam, s.game_window, draw)) {
+    if (!ride && !is_2d_camera(ccam) && draw_window(cam, s.game_window, draw)) {
       s.window = true;
       widescreen::set_view_window_raw(cam, &draw.x);
     }

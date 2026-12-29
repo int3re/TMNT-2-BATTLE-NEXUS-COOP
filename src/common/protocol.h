@@ -20,6 +20,7 @@
 // 13 = 0.16.4 (pause in a session), 14 = 0.16.6 (no move boundary between the players of a session),
 // 15 = 0.17.0 (what is near any player counts as in the stage camera's view; RosterPacket::lead).
 // 16 = 0.17.1 (the area map's menu opens by a pad's SELECT too: the keyboard's Esc); 0.17.2 and 0.17.3 speak it too.
+// 17 = 0.18.0 (shared ride camera for deterministic effects and PT_Missing).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -28,7 +29,7 @@
 namespace tmnp {
 
 constexpr uint32_t kMagic = 0x504E3254;  // bytes 'T','2','N','P'
-constexpr uint16_t kVersion = 16;
+constexpr uint16_t kVersion = 17;
 constexpr uint16_t kDefaultPort = 7790;  // TMNT1's tmntnet uses 7777
 constexpr int kMaxPlayers = 4;
 constexpr int kHistory = 8;  // frames repeated in every input / bundle packet
@@ -55,6 +56,7 @@ enum PacketType : uint8_t {
   PT_History = 14, // host -> a player joining a running game: every frame so far
   PT_Go = 15,      // host -> all, from the network page: every game restarts into the session
   PT_Record = 16,  // host -> a player, before PT_Start: the progress every game plays with (CGameData::Record)
+  PT_Missing = 17, // client -> host, reliable: a gap older than the repeated frames
 };
 
 enum RejectReason : uint8_t {
@@ -197,6 +199,11 @@ struct HistoryPacket {
   uint8_t count;   // 1..kHistoryItems
   uint8_t reserved[3];
   BundleWire items[kHistoryItems];
+};
+
+struct MissingPacket {
+  PacketHeader h;
+  uint32_t first;
 };
 
 struct ByePacket {

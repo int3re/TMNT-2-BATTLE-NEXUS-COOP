@@ -21,7 +21,7 @@
 namespace lz {
 
 constexpr int kW = 960, kH = 600;  // the window, in units of 1/96 inch
-constexpr wchar_t kLauncherVersion[] = L"1.3.1";
+constexpr wchar_t kLauncherVersion[] = L"1.3.2";
 constexpr wchar_t kRepoUrl[] = L"https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP";
 constexpr wchar_t kRepoText[] = L"github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP";
 
@@ -34,7 +34,8 @@ struct Release {
   std::wstring version;
   int protocol = 0;
   std::wstring date;    // "20 ноября 2026"
-  std::wstring title;
+  std::wstring title, title_en, date_iso;
+  std::vector<std::wstring> notes_en;
   std::vector<std::wstring> notes;
   std::wstring pkg_name;          // the release's launcher file: the mod is inside it
   uint64_t pkg_size = 0;
@@ -50,6 +51,7 @@ struct Installed {
 };
 
 struct Settings {
+  bool english = false;
   std::wstring game_dir;
   bool auto_check = true;
   bool auto_self = true;     // a newer launcher on GitHub takes this one's place at the start, by itself
@@ -108,7 +110,7 @@ struct Model {
 // What can be pressed. The view tells where each one is; main.cpp acts.
 enum HitId {
   H_None = 0,
-  H_Settings, H_Min, H_Close,
+  H_Language, H_Settings, H_Min, H_Close,
   H_Primary, H_Secondary, H_Folder, H_PaperLink, H_Copy, H_Cancel, H_Repo, H_NewLauncher,
   H_Back, H_Toggle1, H_Toggle2, H_Toggle3, H_Toggle4, H_ProxyAuto, H_ProxyNone, H_ProxyOwn, H_ProxyField,
   H_FolderSettings, H_OpenLog, H_DesyncLogs, H_Reinstall, H_Uninstall,

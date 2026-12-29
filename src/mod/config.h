@@ -61,7 +61,8 @@ struct Config {
   bool session_at_title = true;      // sessions begin at the title menu of a running game (no restart; [debug] 0 = old)
   float session_start_at = 0;        // [debug] host: begin the session this many seconds after its start
   int timeout_ms = 8000;             // a player silent this long is dropped
-  bool steam_invites = true;         // playing alone: an accepted Steam invite restarts into the lobby
+  bool steam_invites = true;         // listen for invitations outside a lobby
+  bool steam_with_pad = false;       // steam_invites = always: opt in even with a pad at startup
   float net_aspect = 0;              // set while a session is on: the camera aspect of every PC (the logic's)
   // Lab only, transport=mock: Steam stand-in for several players on one PC
   int mock_slot = 1;

@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/netplay.h"
 
 #include <windows.h>
@@ -75,6 +76,7 @@ struct Player {
   transport::ITransport* via = nullptr;
   uint32_t last_heard = 0;
   uint32_t ping = 0;
+  bool resume_allowed = false;  // a silent link may resume, an explicit goodbye requires a new hello
   uint32_t out_from = 0;  // dropped: out of the game from this frame on (0 = in)
   bool late = false;      // joined a running game, still replaying it: not in yet
   uint32_t in_from = 0;   // joined a running game: in from this frame on (0 = from the start)
@@ -124,7 +126,7 @@ uint32_t g_reliable_sent = 0;  // host: bundles sent once on the reliable channe
 constexpr uint16_t kStartButton = 1u << 9;  // PadWire buttons: the game's button 9, Start
 bool g_late = false;              // client: we joined a running game
 uint32_t g_hist_end = 0;          // client, joined late: the newest frame of the history we got
-bool g_late_in = false;           // client, joined late: our pad is in again (a frame after the history has us)
+uint32_t g_missing = 0;           // game thread -> network thread: first frame missing from the replay
 uint32_t g_sent_bundle = 0;  // host: newest bundle sent
 
 std::deque<tmnp::InputWire> g_mine;  // client: own newest inputs (resent)
@@ -153,7 +155,7 @@ void adapt_delay(int lead) {  // client, g_mu held: the host's roster came
   uint32_t want = now;
   double waited = g_wait_acc;
   g_wait_acc = 0;
-  if (lead == 127 || (g_late && !g_late_in) || g_fast || g_hurry) {
+  if (lead == 127 || g_late || g_fast || g_hurry) {
     g_delay_calm = 0;
     return;
   }
@@ -185,7 +187,7 @@ void adapt_delay(int lead) {  // client, g_mu held: the host's roster came
 // step and the count begins anew). If that does not help, the game leaves the session: it does not
 // play on in a game of its own.
 constexpr int kMaxResyncs = 4;
-int g_resyncs = 0;
+std::atomic<int> g_resyncs{0};
 std::atomic<bool> g_restart_rejoin{false};
 // The network page's lobby in a game alone (no session in this process): the host's start
 // restarts every game into the session.
@@ -246,6 +248,7 @@ bool g_cancel_request = false;
 
 // Client: whom it dials.
 PeerId g_host;
+uint64_t g_host_lobby = 0;  // use the actual lobby again even when the friend's presence is hidden
 transport::ITransport* g_host_via = nullptr;
 uint32_t g_host_heard = 0;
 uint32_t g_seq = 0;
@@ -375,10 +378,20 @@ void send_roster() {
   send_clients(r, tmnp::PT_Roster, Channel::Control);
 }
 
-void reject(transport::ITransport* t, const PeerId& peer, uint8_t reason, const char* msg) {
+const char* rejection(uint8_t reason, const char* fallback) {
+  switch (reason) {
+    case tmnp::RR_Started: return i18n::tr("Игра началась без вас: сохранение не успело дойти.", "The game started before your save arrived.");
+    case tmnp::RR_Version: return i18n::tr("Другая версия tmnt2net: обновите мод у обоих.", "Different mod versions. Update both copies.");
+    case tmnp::RR_ExeMismatch: return i18n::tr("Файлы игры отличаются (версия, перевод или exe): нужна одинаковая игра у всех.", "Game files differ. Use the same game and translation.");
+    case tmnp::RR_Full: return i18n::tr("Уже 4 игрока.", "All four slots are taken.");
+    default: return fallback;
+  }
+}
+
+void reject(transport::ITransport* t, const PeerId& peer, uint8_t reason) {
   tmnp::RejectPacket r{};
   r.reason = reason;
-  tmnp::put_str(r.message, msg);
+  tmnp::put_str(r.message, rejection(reason, ""));
   send_to(t, peer, r, tmnp::PT_Reject, Channel::Control);
   t->Disconnect(peer);
 }
@@ -482,10 +495,11 @@ void drop(int p, const char* why, bool keep_link = false) {
   LOGW("net: player %d (%s) is out: %s", p + 1, g_pl[p].name.c_str(), why);
   if (g_phase == Phase::Playing && (g_players & (1u << p)) && !g_pl[p].out_from) {
     g_pl[p].out_from = std::max(g_next_bundle, 1u);
-    overlay::notify(L"Р" + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) + L" ПОКИНУЛ ИГРУ", 6.0);
+    overlay::notify(i18n::tr(L"Р", L"P") + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) + i18n::tr(L" ПОКИНУЛ ИГРУ", L" LEFT THE GAME"), 6.0);
   }
   if (g_pl[p].via && !keep_link) g_pl[p].via->Close(g_pl[p].peer);
   g_pl[p].present = false;
+  g_pl[p].resume_allowed = false;
   g_pl[p].ready = false;
   g_pl[p].hist_next = 0;
   if (g_phase != Phase::Playing) g_pl[p].name.clear();
@@ -583,7 +597,7 @@ int return_in_place(transport::ITransport* t, const PeerId& peer, const std::vec
   if (g_phase != Phase::Playing || d.size() < sizeof(tmnp::InputPacket)) return -1;
   for (int q = 1; q < kMax; ++q) {
     Player& pl = g_pl[q];
-    if (pl.present || !pl.out_from || !(g_players & (1u << q)) || pl.peer != peer || pl.version < 1603) continue;
+    if (pl.present || !pl.resume_allowed || !pl.out_from || !(g_players & (1u << q)) || pl.peer != peer || pl.version < 1603) continue;
     tmnp::InputPacket ip;
     std::memcpy(&ip, d.data(), sizeof(ip));
     uint32_t newest = 0;
@@ -601,7 +615,7 @@ int return_in_place(transport::ITransport* t, const PeerId& peer, const std::vec
     begin_history(q, from, false);
     LOGI("net: P%d '%s' is on the line again (their game kept running, out since frame %u): frames from %u, in again "
          "once caught up", q + 1, pl.name.c_str(), pl.out_from, from);
-    overlay::notify(L"Р" + std::to_wstring(q + 1) + L" " + wide(pl.name) + L" СНОВА НА СВЯЗИ", 4.0, 0xFF80FF80);
+    overlay::notify(i18n::tr(L"Р", L"P") + std::to_wstring(q + 1) + L" " + wide(pl.name) + i18n::tr(L" СНОВА НА СВЯЗИ", L" IS BACK ONLINE"), 4.0, 0xFF80FF80);
     send_roster();
     if (g_lobby) g_lobby->SetInGame(true);
     return q;
@@ -628,8 +642,8 @@ void compare_hash(int p, uint32_t frame) {
   d.frame = frame;
   d.player = (uint8_t)p;
   send_clients(d, tmnp::PT_Desync, Channel::Control);
-  overlay::notify(L"Р" + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) + L": рассинхронизация (кадр " +
-                      std::to_wstring(frame) + L"). Его игра перезапустится и догонит остальных.",
+  overlay::notify(i18n::tr(L"Р", L"P") + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) + i18n::tr(L": рассинхронизация (кадр ", L" OUT OF SYNC (FRAME ") +
+                      std::to_wstring(frame) + i18n::tr(L"). Его игра перезапустится и догонит остальных.", L"). RESTARTING TO CATCH UP."),
                   8.0, 0xFFFFD040);
 }
 
@@ -639,7 +653,7 @@ void host_start() {
   for (int p = 1; p < kMax; ++p) {
     if (!g_pl[p].present) continue;
     if (!g_pl[p].ready) {
-      reject(g_pl[p].via, g_pl[p].peer, tmnp::RR_Started, "Игра началась без вас: сохранение не успело дойти.");
+      reject(g_pl[p].via, g_pl[p].peer, tmnp::RR_Started);
       g_pl[p].present = false;
       continue;
     }
@@ -693,22 +707,26 @@ void host_data(transport::ITransport* t, const PeerId& peer, const std::vector<u
       std::memcpy(&h, d.data(), sizeof(h));
       h.name[sizeof(h.name) - 1] = 0;
       if (h.h.version != tmnp::kVersion) {
-        reject(t, peer, tmnp::RR_Version, "Другая версия tmnt2net: обновите мод у обоих.");
+        reject(t, peer, tmnp::RR_Version);
         return;
       }
       if (std::memcmp(h.exe_sha256, g_fp, 32) != 0) {
-        reject(t, peer, tmnp::RR_ExeMismatch,
-               "Файлы игры отличаются (версия, перевод или exe): нужна одинаковая игра у всех.");
+        reject(t, peer, tmnp::RR_ExeMismatch);
         LOGW("net: %s refused: other game files", transport::to_string(peer).c_str());
         return;
       }
       // A running game takes a new player too: they replay it from frame 1 (send_history).
       bool late = g_phase == Phase::Playing;
-      std::string name = h.name[0] ? h.name : "игрок";
+      std::string name = h.name[0] ? h.name : i18n::tr("игрок", "player");
       // Someone who dropped out comes back to their own place (their turtle stood there meanwhile):
       // known by their Steam id or their PC's player_id, whatever name they come with now; else by name.
       uint64_t identity = peer.kind == transport::Kind::Steam ? peer.id : h.player_id;
       uint32_t back_from = 0;
+      // The next process may say hello before the old link times out. Don't
+      // wait for its live input while it is still replaying the old frames.
+      if (p >= 0 && late && (g_players & (1u << p))) {
+        back_from = g_pl[p].out_from ? g_pl[p].out_from : std::max(g_next_bundle, 1u);
+      }
       for (int pass = 0; pass < 2 && p < 0 && late; ++pass)
         for (int q = 1; q < kMax && p < 0; ++q) {
           const Player& old = g_pl[q];
@@ -722,7 +740,7 @@ void host_data(transport::ITransport* t, const PeerId& peer, const std::vector<u
         for (int q = 1; q < kMax && p < 0; ++q)
           if (!g_pl[q].present && !(late && (g_players & (1u << q)))) p = q;
         if (p < 0) {
-          reject(t, peer, tmnp::RR_Full, "Уже 4 игрока.");
+          reject(t, peer, tmnp::RR_Full);
           return;
         }
       }
@@ -752,7 +770,7 @@ void host_data(transport::ITransport* t, const PeerId& peer, const std::vector<u
       send_to(t, peer, w, tmnp::PT_Welcome, Channel::Control);
       send_save(p);
       send_roster();
-      overlay::notify(L"Р" + std::to_wstring(p + 1) + L" " + wide(pl.name) + (late ? L" ПОДКЛЮЧАЕТСЯ" : L" ВОШЕЛ В ИГРУ"),
+      overlay::notify(i18n::tr(L"Р", L"P") + std::to_wstring(p + 1) + L" " + wide(pl.name) + (late ? i18n::tr(L" ПОДКЛЮЧАЕТСЯ", L" IS JOINING") : i18n::tr(L" ВОШЕЛ В ИГРУ", L" JOINED THE GAME")),
                       4.0, 0xFF80FF80);
       break;
     }
@@ -790,7 +808,7 @@ void host_data(transport::ITransport* t, const PeerId& peer, const std::vector<u
         g_pl[p].out_from = 0;
         g_players |= (uint8_t)(1u << p);
         LOGI("net: P%d '%s' caught up: in from frame %u", p + 1, g_pl[p].name.c_str(), newest);
-        overlay::notify(L"Р" + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) + L" ВОШЕЛ В ИГРУ", 4.0, 0xFF80FF80);
+        overlay::notify(i18n::tr(L"Р", L"P") + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) + i18n::tr(L" ВОШЕЛ В ИГРУ", L" JOINED THE GAME"), 4.0, 0xFF80FF80);
         send_roster();
       }
       build_bundles();
@@ -803,6 +821,16 @@ void host_data(transport::ITransport* t, const PeerId& peer, const std::vector<u
       HSlot& s = g_hash[p][(hp.frame / tmnp::kHashEvery) % 64];
       s = HSlot{hp.frame, hp.rng_calls, hp.rng_hash};
       compare_hash(p, hp.frame);
+      break;
+    }
+    case tmnp::PT_Missing: {
+      if (p < 0 || !g_pl[p].ready || g_phase != Phase::Playing || g_pl[p].hist_next ||
+          d.size() < sizeof(tmnp::MissingPacket)) return;
+      tmnp::MissingPacket gap;
+      std::memcpy(&gap, d.data(), sizeof(gap));
+      if (!gap.first || gap.first >= g_next_bundle) return;
+      LOGI("net: P%d needs missing frames from %u", p + 1, gap.first);
+      begin_history(p, gap.first, false);
       break;
     }
     case tmnp::PT_Bye:
@@ -827,8 +855,8 @@ void client_data(transport::ITransport*, const PeerId& peer, const std::vector<u
       g_late = w.late != 0;
       g_pl[0].name = w.name;
       g_phase = Phase::Lobby;
-      g_note = "Вы P" + std::to_string(g_me + 1) +
-               (g_late ? ". Игра уже идет: получаем ее с начала..." : ". Получаем сохранение хоста...");
+      g_note = i18n::tr("Вы P", "You are P") + std::to_string(g_me + 1) +
+               (g_late ? i18n::tr(". Игра уже идет: получаем ее с начала...", ". Receiving the game history...") : i18n::tr(". Получаем сохранение хоста...", ". Receiving the host's save..."));
       LOGI("net: joined '%s' as P%d%s", w.name, g_me + 1, g_late ? " (the game runs: catching up)" : "");
       if (g_pre && g_late && !g_cfg.session_at_title) g_go = true;  // (old: a restart into the running game)
       break;
@@ -838,7 +866,7 @@ void client_data(transport::ITransport*, const PeerId& peer, const std::vector<u
       tmnp::RejectPacket r;
       std::memcpy(&r, d.data(), sizeof(r));
       r.message[sizeof(r.message) - 1] = 0;
-      g_error = std::string("Хост отказал: ") + r.message;
+      g_error = std::string(i18n::tr("Хост отказал: ", "Host refused connection. ")) + rejection(r.reason, r.message);
       LOGW("net: host refused (%u): %s", r.reason, r.message);
       g_phase = Phase::Ended;
       g_cv.notify_all();
@@ -909,7 +937,7 @@ void client_data(transport::ITransport*, const PeerId& peer, const std::vector<u
       tmnp::ReadyPacket rp{};
       rp.save_bytes = (uint32_t)g_save.size();
       send_to(g_host_via, g_host, rp, tmnp::PT_Ready, Channel::Control);
-      g_note = "Вы P" + std::to_string(g_me + 1) + ". Ждём, когда хост начнёт игру.";
+      g_note = i18n::tr("Вы P", "You are P") + std::to_string(g_me + 1) + i18n::tr(". Ждём, когда хост начнёт игру.", ". Waiting for the host to start.");
       break;
     }
     case tmnp::PT_Start: {
@@ -946,7 +974,8 @@ void client_data(transport::ITransport*, const PeerId& peer, const std::vector<u
       std::memcpy(&hp, d.data(), sizeof(hp));
       for (int i = 0; i < hp.count && i < tmnp::kHistoryItems; ++i) {
         keep(hp.items[i]);
-        g_hist_end = std::max(g_hist_end, hp.items[i].frame);
+        // Gap repair during play must not move the initial join boundary.
+        if (g_phase != Phase::Playing) g_hist_end = std::max(g_hist_end, hp.items[i].frame);
       }
       g_cv.notify_all();
       break;
@@ -958,18 +987,19 @@ void client_data(transport::ITransport*, const PeerId& peer, const std::vector<u
       LOGE("net: DESYNC reported by the host at frame %u (P%d)", dp.frame, dp.player + 1);
       if (dp.player == g_me) sim::keep_logs(g_resyncs == 0 ? L"client" : g_resyncs == 1 ? L"client-2" : L"client-3");
       if (dp.player != g_me) {
-        overlay::notify(L"Р" + std::to_wstring(dp.player + 1) + L": рассинхронизация, его игра перезапустится.", 6.0,
+        overlay::notify(i18n::tr(L"Р", L"P") + std::to_wstring(dp.player + 1) + i18n::tr(L": рассинхронизация, его игра перезапустится.", L" IS OUT OF SYNC. RESTARTING."), 6.0,
                         0xFFFFD040);
       } else if (g_resyncs < kMaxResyncs) {  // (the new copy goes to its title menu and comes back in from there)
         g_restart_rejoin = true;  // the game thread restarts the game into this session
-        overlay::notify(L"Рассинхронизация (кадр " + std::to_wstring(dp.frame) +
-                            L"): игра перезапускается и догонит остальных.",
+        g_cv.notify_all();
+        overlay::notify(i18n::tr(L"Рассинхронизация (кадр ", L"Out of sync (frame ") + std::to_wstring(dp.frame) +
+                            i18n::tr(L"): игра перезапускается и догонит остальных.", L"). Restarting to catch up."),
                         8.0, 0xFFFFD040);
       } else {
         // Re-entries did not help: this PC computes another game than the others (the logs of every
         // try are kept). It leaves the session - a player does not play on in a game of their own.
-        LOGE("net: %d re-entries did not help: leaving the session", g_resyncs);
-        g_error = "Игра на этом ПК идёт иначе, чем у остальных, и перезаходы не помогли: вы вышли из сессии.";
+        LOGE("net: %d re-entries did not help: leaving the session", g_resyncs.load());
+        g_error = i18n::tr("Игра на этом ПК идёт иначе, чем у остальных, и перезаходы не помогли: вы вышли из сессии.", "Still out of sync after reconnecting. You left the session.");
         g_phase = Phase::Ended;
         g_cancel_request = true;  // (the network thread says goodbye to the host at once)
         g_cv.notify_all();
@@ -977,7 +1007,7 @@ void client_data(transport::ITransport*, const PeerId& peer, const std::vector<u
       break;
     }
     case tmnp::PT_Bye:
-      g_error = "Хост вышел из игры.";
+      g_error = i18n::tr("Хост вышел из игры.", "The host left the game.");
       g_phase = Phase::Ended;
       g_cv.notify_all();
       break;
@@ -992,7 +1022,10 @@ void on_event(transport::ITransport* t, const transport::Event& e) {
       host_data(t, e.peer, e.data);
     } else if (e.type == transport::EventType::Disconnected) {
       int p = player_of(e.peer);
-      if (p >= 0) drop(p, e.reason.empty() ? "disconnected" : e.reason.c_str());
+      // The transport has already retired this connection. The very next
+      // event can be a new run at the same SteamID or ENet address. Closing
+      // by ID here would tear down that replacement before its Hello.
+      if (p >= 0) drop(p, e.reason.empty() ? "disconnected" : e.reason.c_str(), true);
     }
     return;
   }
@@ -1005,12 +1038,12 @@ void on_event(transport::ITransport* t, const transport::Event& e) {
     h.player_id = g_cfg.player_id;
     send_to(t, g_host, h, tmnp::PT_Hello, Channel::Control);
     g_host_heard = net::now_ms();
-    g_note = "Связь есть, ждём ответа хоста...";
+    g_note = i18n::tr("Связь есть, ждём ответа хоста...", "Connected. Waiting for the host...");
     LOGI("net: connected to %s (%s)", t->Describe(g_host).c_str(), t->Name());
   } else if (e.type == transport::EventType::Disconnected) {
     if (g_phase == Phase::Connecting && t == g_enet.get()) return;  // dialled too early; tick() dials again
     if (g_phase != Phase::Ended) {
-      g_error = g_phase == Phase::Playing ? "Связь с хостом потеряна." : "Не удалось подключиться к хосту.";
+      g_error = g_phase == Phase::Playing ? i18n::tr("Связь с хостом потеряна.", "Connection to the host lost.") : i18n::tr("Не удалось подключиться к хосту.", "Could not connect to the host.");
       LOGW("net: host link lost (%s)", e.reason.c_str());
       g_phase = Phase::Ended;
       g_cv.notify_all();
@@ -1058,7 +1091,7 @@ void setup_host() {
   g_pl[0].name = my_name();
   g_me = 0;
   g_phase = Phase::Lobby;
-  g_note = "Ждём игроков.";
+  g_note = i18n::tr("Ждём игроков.", "Waiting for players.");
 }
 
 bool dial(transport::ITransport* t, const PeerId& peer) {
@@ -1067,11 +1100,11 @@ bool dial(transport::ITransport* t, const PeerId& peer) {
   g_host_via = t;
   g_host_heard = net::now_ms();
   if (!t->Connect(peer)) {
-    g_error = "Не удалось начать подключение.";
+    g_error = i18n::tr("Не удалось начать подключение.", "Could not start the connection.");
     g_phase = Phase::Ended;
     return false;
   }
-  g_note = "Подключение к " + t->Describe(peer) + "...";
+  g_note = i18n::tr("Подключение к ", "Connecting to ") + t->Describe(peer) + "...";
   return true;
 }
 
@@ -1090,7 +1123,7 @@ void setup_client() {
     g_enet = std::make_unique<transport::EnetTransport>(0, 1, 1000);
     if (!g_enet->Init()) {
       std::lock_guard<std::mutex> lk(g_mu);
-      g_error = "Сеть не запускается (ENet).";
+      g_error = i18n::tr("Сеть не запускается (ENet).", "ENet failed to start.");
       g_phase = Phase::Ended;
       return;
     }
@@ -1103,13 +1136,13 @@ void setup_client() {
   }
   if (!via_steam) {
     std::lock_guard<std::mutex> lk(g_mu);
-    g_error = "Не понял, куда подключаться: \"" + target + "\" (код TMNT-..., IP, steam или SteamID).";
+    g_error = i18n::tr("Не понял, куда подключаться: \"", "Unknown address \"") + target + i18n::tr("\" (код TMNT-..., IP, steam или SteamID).", "\". Use a TMNT code, IP, Steam or SteamID.");
     g_phase = Phase::Ended;
     return;
   }
   if (!steam::boot(g_cfg)) {
     std::lock_guard<std::mutex> lk(g_mu);
-    g_error = "Steam недоступен: " + steam::unavailable_reason();
+    g_error = i18n::tr("Steam недоступен: ", "Steam unavailable. ") + steam::unavailable_reason();
     g_phase = Phase::Ended;
     return;
   }
@@ -1117,7 +1150,7 @@ void setup_client() {
   g_browser = lobby::make_browser(lobby::exe16(g_fp));
   if (!g_steam_t || !g_steam_t->Init() || !g_browser) {
     std::lock_guard<std::mutex> lk(g_mu);
-    g_error = "Steam: не удалось открыть сеть.";
+    g_error = i18n::tr("Steam: не удалось открыть сеть.", "Could not start Steam networking.");
     g_phase = Phase::Ended;
     return;
   }
@@ -1125,14 +1158,14 @@ void setup_client() {
   g_pl[g_me].name = my_name();
   if (uint64_t lobby_id = steam::parse_lobby_id(target)) {
     g_browser->Join(lobby_id);
-    g_note = "Входим в лобби Steam...";
+    g_note = i18n::tr("Входим в лобби Steam...", "Joining Steam lobby...");
   } else if (target == "list") {
-    g_note = "Игры друзей в Steam...";  // the network page: the player picks one (lobby_pick)
+    g_note = i18n::tr("Игры друзей в Steam...", "Friends' games on Steam...");  // the network page: the player picks one (lobby_pick)
   } else if (target != "steam" && !target.empty()) {
     g_browser->JoinHost(std::strtoull(target.c_str(), nullptr, 10));
-    g_note = "Ищем хоста в Steam...";
+    g_note = i18n::tr("Ищем хоста в Steam...", "Looking for the host on Steam...");
   } else {
-    g_note = "Ищем игры друзей в Steam...";
+    g_note = i18n::tr("Ищем игры друзей в Steam...", "Looking for friends' games on Steam...");
   }
 }
 
@@ -1153,7 +1186,7 @@ void client_browse(uint32_t now) {
       if (!f.compatible || now - asked < 3000) continue;  // a running game takes players too
       asked = now;
       LOGI("net: joining the Steam lobby of '%s'", f.host.c_str());
-      g_note = "Входим в игру " + f.host + "...";
+      g_note = i18n::tr("Входим в игру ", "Joining ") + f.host + "...";
       g_browser->Join(f.lobby);
       break;
     }
@@ -1162,15 +1195,16 @@ void client_browse(uint32_t now) {
   if (g_browser->TakeJoinResult(jr)) {
     if (!jr.ok) {
       LOGW("net: Steam join failed: %s", jr.error.c_str());
-      g_note = jr.error + " Ищем дальше...";
+      g_note = jr.error + i18n::tr(" Ищем дальше...", " Searching again...");
       return;
     }
     if (g_host.valid()) return;
     g_host = PeerId::steam(jr.host_id);
+    g_host_lobby = jr.lobby;
     g_host_via = g_steam_t.get();
     g_host_heard = now;
     g_steam_t->Connect(g_host);
-    g_note = "Подключение к " + jr.host + " через Steam...";
+    g_note = i18n::tr("Подключение к ", "Connecting to ") + jr.host + i18n::tr(" через Steam...", " via Steam...");
   }
 }
 
@@ -1183,13 +1217,18 @@ void tick(uint32_t now) {
     for (int p = 1; p < kMax; ++p) {
       if (!g_pl[p].present) continue;
       g_pl[p].ping = g_pl[p].via ? g_pl[p].via->RttMs(g_pl[p].peer) : 0;
-      if (now - g_pl[p].last_heard > (uint32_t)g_cfg.timeout_ms) drop(p, "silent too long", g_phase == Phase::Playing);
+      if (now - g_pl[p].last_heard > (uint32_t)g_cfg.timeout_ms) {
+        drop(p, "silent too long", g_phase == Phase::Playing);
+        g_pl[p].resume_allowed = g_phase == Phase::Playing;
+      }
     }
     uint64_t left = 0;
-    while (g_lobby && g_lobby->TakeLeft(left))
+    while (g_lobby && g_lobby->TakeLeft(left)) {
+      if (g_lobby->IsMember(left)) continue;  // already back in the same lobby
       for (int p = 1; p < kMax; ++p)
         if (g_pl[p].present && g_pl[p].peer.kind == transport::Kind::Steam && g_pl[p].peer.id == left)
           drop(p, "left the Steam lobby");
+    }
     if (g_start_request && g_phase == Phase::Lobby) {
       g_start_request = false;
       host_start();
@@ -1266,7 +1305,7 @@ void tick(uint32_t now) {
     g_host_heard = now;
     g_enet->Close(g_host);
     g_enet->Connect(g_host);
-    g_note = "Хост пока не отвечает (" + g_enet->Describe(g_host) + "), пробуем ещё...";
+    g_note = i18n::tr("Хост пока не отвечает (", "Host has not responded (") + g_enet->Describe(g_host) + i18n::tr("), пробуем ещё...", "). Retrying...");
     return;
   }
   // In a running game the host is waited for longer: a link gone for a while comes back, and the host
@@ -1274,7 +1313,7 @@ void tick(uint32_t now) {
   // replay the whole session.
   const uint32_t host_wait = g_phase == Phase::Playing ? std::max<uint32_t>((uint32_t)g_cfg.timeout_ms, 30000) : (uint32_t)g_cfg.timeout_ms;
   if (g_host.valid() && g_phase != Phase::Ended && !g_outage && now - g_host_heard > host_wait) {
-    g_error = g_phase == Phase::Playing ? "Хост не отвечает." : "Хост не отвечает: проверьте код или адрес.";
+    g_error = g_phase == Phase::Playing ? i18n::tr("Хост не отвечает.", "The host stopped responding.") : i18n::tr("Хост не отвечает: проверьте код или адрес.", "No reply from host. Check the code or address.");
     LOGW("net: host silent for %u ms", now - g_host_heard);
     g_phase = Phase::Ended;
     g_cv.notify_all();
@@ -1284,6 +1323,11 @@ void tick(uint32_t now) {
     last_alive = now;
     tmnp::ByePacket a{};
     send_to(g_host_via, g_host, a, tmnp::PT_Alive, Channel::Input);
+  }
+  if (g_phase == Phase::Playing && g_missing && resend) {
+    tmnp::MissingPacket gap{};
+    gap.first = g_missing;
+    if (send_to(g_host_via, g_host, gap, tmnp::PT_Missing, Channel::Control)) g_missing = 0;
   }
   if (g_phase == Phase::Playing && !g_mine.empty() && (g_mine_new || resend)) {
     g_mine_new = false;
@@ -1445,39 +1489,39 @@ std::vector<overlay::Line> lobby_lines(bool menu, bool typing, const std::string
   std::vector<Line> l;
   // The game's menu colours: orange titles, yellow items, green for this player.
   const uint32_t kTitle = 0xFFFFA000, kItem = 0xFFFFFF00, kDim = 0xFFB0B0B0, kWarn = 0xFFFF8060;
-  l.push_back({L"СЕТЕВАЯ ИГРА", kTitle, true});
+  l.push_back({i18n::tr(L"СЕТЕВАЯ ИГРА", L"NETWORK GAME"), kTitle, true});
   if (menu) {
     if (typing) {
-      l.push_back({L"Код хоста (TMNT-....) или IP:", kItem, false});
+      l.push_back({i18n::tr(L"Код хоста (TMNT-....) или IP:", L"Host code (TMNT-....) or IP"), kItem, false});
       l.push_back({wide(code) + L"_", 0xFFFFD040, true});
-      l.push_back({L"Enter — подключиться    Esc — назад", kDim, false});
+      l.push_back({i18n::tr(L"Enter — подключиться    Esc — назад", L"Enter to join    Esc to go back"), kDim, false});
     } else {
-      l.push_back({L"1 — СОЗДАТЬ ИГРУ (ВЫ ХОСТ)", kItem, false});
-      l.push_back({L"2 — ВОЙТИ В ИГРУ ДРУГА ЧЕРЕЗ STEAM", kItem, false});
-      l.push_back({L"3 — ВОЙТИ ПО КОДУ ИЛИ IP (LAN, ИНТЕРНЕТ)", kItem, false});
-      l.push_back({L"Esc — играть одному", kDim, false});
+      l.push_back({i18n::tr(L"1 — СОЗДАТЬ ИГРУ (ВЫ ХОСТ)", L"1 - HOST A GAME"), kItem, false});
+      l.push_back({i18n::tr(L"2 — ВОЙТИ В ИГРУ ДРУГА ЧЕРЕЗ STEAM", L"2 - JOIN A FRIEND ON STEAM"), kItem, false});
+      l.push_back({i18n::tr(L"3 — ВОЙТИ ПО КОДУ ИЛИ IP (LAN, ИНТЕРНЕТ)", L"3 - JOIN BY CODE OR IP (LAN OR INTERNET)"), kItem, false});
+      l.push_back({i18n::tr(L"Esc — играть одному", L"Esc to play offline"), kDim, false});
     }
     return l;
   }
   std::lock_guard<std::mutex> lk(g_mu);
   // After the network page's start every game comes here by itself: just who is back.
   if (g_cfg.auto_start > 0 || g_cfg.join_retry_s > 0) {
-    l.push_back({L"Сетевая игра запускается...", kItem, false});
+    l.push_back({i18n::tr(L"Сетевая игра запускается...", L"Starting network game..."), kItem, false});
     for (int p = 0; p < kMax; ++p)
       if (g_pl[p].present)
         l.push_back({L"P" + std::to_wstring(p + 1) + L"  " + wide(g_pl[p].name), p == g_me ? 0xFF80FF80 : 0xFFFFFFFF,
                      false});
     if (!g_error.empty()) l.push_back({wide(g_error), kWarn, false});
-    l.push_back({L"Esc — отменить и играть одному", kDim, false});
+    l.push_back({i18n::tr(L"Esc — отменить и играть одному", L"Esc to cancel and play offline"), kDim, false});
     return l;
   }
   if (g_role == Role::Host) {
-    l.push_back({L"Вы хост. Остальные входят до начала игры.", 0xFFFFFFFF, false});
-    if (!g_join_code.empty()) l.push_back({L"Код для LAN / IP: " + wide(g_join_code), 0xFFFFD040, false});
+    l.push_back({i18n::tr(L"Вы хост. Остальные входят до начала игры.", L"You are hosting. Friends can join now."), 0xFFFFFFFF, false});
+    if (!g_join_code.empty()) l.push_back({i18n::tr(L"Код для LAN / IP: ", L"LAN / IP code: ") + wide(g_join_code), 0xFFFFD040, false});
     if (g_lobby)
-      l.push_back({L"Steam: друзья входят через «Присоединиться к игре» в списке друзей", 0xFFFFFFFF, false});
+      l.push_back({i18n::tr(L"Steam: друзья входят через «Присоединиться к игре» в списке друзей", L"Friends can use Join Game in Steam"), 0xFFFFFFFF, false});
     else if (!g_steam_note.empty())
-      l.push_back({L"Steam недоступен: " + wide(g_steam_note), kWarn, false});
+      l.push_back({i18n::tr(L"Steam недоступен: ", L"Steam unavailable. ") + wide(g_steam_note), kWarn, false});
   } else {
     l.push_back({wide(g_note), 0xFFFFFFFF, false});
   }
@@ -1485,19 +1529,18 @@ std::vector<overlay::Line> lobby_lines(bool menu, bool typing, const std::string
   for (int p = 0; p < kMax; ++p) {
     if (!g_pl[p].present) continue;
     std::wstring s = L"P" + std::to_wstring(p + 1) + L"  " + wide(g_pl[p].name);
-    if (p == g_me) s += L"  (вы)";
-    if (p != 0 && !g_pl[p].ready) s += L"  — получает сохранение";
-    if (p != 0 && g_pl[p].ping) s += L"  " + std::to_wstring(g_pl[p].ping) + L" мс";
+    if (p == g_me) s += i18n::tr(L"  (вы)", L"  (you)");
+    if (p != 0 && !g_pl[p].ready) s += i18n::tr(L"  — получает сохранение", L"  - receiving save");
+    if (p != 0 && g_pl[p].ping) s += L"  " + std::to_wstring(g_pl[p].ping) + i18n::tr(L" мс", L" ms");
     l.push_back({s, p == g_me ? 0xFF80FF80 : 0xFFFFFFFF, false});
   }
   if (g_role == Role::Host) {
     int n = 0;
     for (int p = 0; p < kMax; ++p) n += g_pl[p].present ? 1 : 0;
-    l.push_back({L"Enter / Start — начать (игроков: " + std::to_wstring(n) + L"; другие смогут войти и потом)    Esc — "
-                 L"играть без сети",
+    l.push_back({i18n::tr(L"Enter / Start — начать (игроков: ", L"Enter / Start to begin (") + std::to_wstring(n) + i18n::tr(L"; другие смогут войти и потом)    Esc — играть без сети", L" players, others can join later)    Esc to play offline"),
                  kDim, false});
   } else {
-    l.push_back({L"Esc — отменить и играть одному", kDim, false});
+    l.push_back({i18n::tr(L"Esc — отменить и играть одному", L"Esc to cancel and play offline"), kDim, false});
   }
   return l;
 }
@@ -1608,7 +1651,9 @@ void reset_lobby_state() {
   g_reliable_sent = 0;
   g_sent_bundle = 0;
   g_hist_end = 0;
-  g_late_in = false;
+  g_begin = false;
+  g_missing = 0;
+  g_restart_rejoin = false;
   g_mine.clear();
   g_mine_new = false;
   for (auto& row : g_hash)
@@ -1630,6 +1675,7 @@ void reset_lobby_state() {
   g_note.clear();
   g_error.clear();
   g_host = PeerId{};
+  g_host_lobby = 0;
   g_host_via = nullptr;
   g_save.clear();
   g_save_total = g_save_got = 0;
@@ -1645,15 +1691,16 @@ void reset_lobby_state() {
   g_pick_lobby = 0;
 }
 
-void restart_rejoin() {
+bool restart_rejoin() {
   std::string target;
   {
     std::lock_guard<std::mutex> lk(g_mu);
-    if (!g_host.valid()) return;
-    target = g_host.kind == transport::Kind::Steam ? std::to_string(g_host.id) : transport::to_string(g_host);
+    if (!g_host.valid()) return false;
+    target = g_host.kind == transport::Kind::Steam ? std::to_string(g_host_lobby ? g_host_lobby : g_host.id)
+                                                  : transport::to_string(g_host);
   }
   LOGI("net: desync: back into the session (attempt %d)", g_resyncs + 1);
-  restart_joined(target, L" -tmnt2net-resync=" + std::to_wstring(g_resyncs + 1));
+  return restart_joined(target, L" -tmnt2net-resync=" + std::to_wstring(g_resyncs + 1));
 }
 
 }  // namespace
@@ -1673,6 +1720,7 @@ void prepare(Config& cfg) {
   at = cl.find(L"-tmnt2net-resync=");  // a restart after a desync (restart_rejoin)
   if (at != std::wstring::npos) {
     g_resyncs = (int)wcstol(cl.c_str() + at + 17, nullptr, 10);
+    cfg.quick_start = true;  // reach the title without waiting for a button after a restart
     cfg.rng_mutant_frame = 0;  // [debug] the desync test makes one desync, not one per restart
   }
   at = cl.find(L"-tmnt2net-auto=");  // the page's start: the host waits for this many players
@@ -1754,10 +1802,18 @@ void idle_tick() {
     invites.reset();
     return;
   }
-  if ((configured() && !g_cfg.session_at_title) || !g_cfg.steam_invites || g_cfg.no_activate || active())
+  if ((configured() && !g_cfg.session_at_title) || !g_cfg.steam_wanted() || !g_cfg.steam_invites ||
+      (g_cfg.no_activate && g_cfg.transport != "mock") || active())
     return;  // (no_activate: test runs)
   if (!tried) {
     tried = true;
+    // Calling SteamAPI_Init just to listen for invites may take ownership of
+    // the pad before the user even opens the network menu. Hosting/browsing
+    // still boots Steam normally, including with steam_invites = 0.
+    if (!g_cfg.steam_with_pad && pads::has_controller()) {
+      LOGI("net: controller connected, deferring Steam until host or join");
+      return;
+    }
     bool on = steam::boot(g_cfg);
     g_steam_tried = true;
     if (on) invites = lobby::make_invites();
@@ -1771,7 +1827,7 @@ void idle_tick() {
   uint64_t lobby_id = 0;
   if (!invites->Take(lobby_id)) return;
   // Into the friend's game here first (its network page lobby, or its running game: then a restart).
-  overlay::notify(L"Приглашение Steam: входим в игру друга...", 5.0, 0xFF80FF80);
+  overlay::notify(i18n::tr(L"Приглашение Steam: входим в игру друга...", L"Steam invite accepted. Joining your friend..."), 5.0, 0xFF80FF80);
   invites.reset();  // (the network thread pumps Steam from now on)
   lobby_open_client(std::to_string(lobby_id));
 }
@@ -1849,7 +1905,7 @@ SteamInfo steam_info() {
   SteamInfo s;
   if (!g_cfg.steam_wanted()) {
     s.state = 2;
-    s.reason = "выключен в tmnt2net.ini";
+    s.reason = i18n::tr("выключен в tmnt2net.ini", "disabled in tmnt2net.ini");
   } else if (steam::ready()) {
     s.state = 1;
     s.name = steam::my_name();
@@ -1950,7 +2006,7 @@ void leave_session() {
   LOGI("net: the session is ended from its title menu");
   {
     std::lock_guard<std::mutex> lk(g_mu);
-    g_error = "Сетевая игра закончена.";
+    g_error = i18n::tr("Сетевая игра закончена.", "The network game has ended.");
     g_phase = Phase::Ended;
   }
   g_cv.notify_all();
@@ -1978,7 +2034,7 @@ void lobby_tick() {
         target = g_host.kind == transport::Kind::Steam ? std::to_string(g_host.id) : transport::to_string(g_host);
     }
     if (!target.empty()) {
-      overlay::notify(L"Игра начинается: перезапуск в сетевую игру...", 5.0, 0xFF80FF80);
+      overlay::notify(i18n::tr(L"Игра начинается: перезапуск в сетевую игру...", L"Starting game. Restarting for network play..."), 5.0, 0xFF80FF80);
       restart_joined(target, L" -tmnt2net-retry=45");
     }
     return;
@@ -1986,7 +2042,7 @@ void lobby_tick() {
   uint32_t sent = g_go_sent.load();
   if (g_role == Role::Host && sent && net::now_ms() - sent >= 400) {  // PT_Go is out: this game goes too
     g_go_sent = 0;
-    overlay::notify(L"Игра начинается: перезапуск в сетевую игру...", 5.0, 0xFF80FF80);
+    overlay::notify(i18n::tr(L"Игра начинается: перезапуск в сетевую игру...", L"Starting game. Restarting for network play..."), 5.0, 0xFF80FF80);
     restart_as_host(std::max<int>(1, g_go_players));
   }
 }
@@ -2056,7 +2112,7 @@ void lobby() {
           // The host may start alone too: friends join the running game, straight into the team.
           bool auto_go = g_cfg.auto_start > 0 && ready >= g_cfg.auto_start;
           if ((start_key && present >= 1 && ready == present) || auto_go) g_start_request = true;
-          if (start_key && present > 1 && ready < present) g_note = "Подождите: не все получили сохранение.";
+          if (start_key && present > 1 && ready < present) g_note = i18n::tr("Подождите: не все получили сохранение.", "Waiting for all players to receive the save.");
         }
       }
       if (g_role == Role::Client && ph == Phase::Lobby) ever_joined = true;
@@ -2185,18 +2241,18 @@ void slow_report(uint32_t frame) {  // (g_mu not held)
           snprintf(b, sizeof(b), "%sP%d %s %.0f ms", who.empty() ? "" : ", ", p + 1, g_pl[p].name.c_str(), g_slow.by[p]);
           who += b;
           if (p == g_me)
-            line = L"Игра идёт медленно: все ждут ваш ПК или вашу связь.";
+            line = i18n::tr(L"Игра идёт медленно: все ждут ваш ПК или вашу связь.", L"Slow game. Others are waiting for your PC or connection.");
           else if (line.empty())
-            line = L"Игра идёт медленно: ждём игрока Р" + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) +
-                   L" (слабая связь или медленный ПК).";
+            line = i18n::tr(L"Игра идёт медленно: ждём игрока Р", L"Slow game. Waiting for P") + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name) +
+                   i18n::tr(L" (слабая связь или медленный ПК).", L" (slow connection or PC).");
         }
     }
     bool net = g_slow.waited > span * 0.2;
     LOGW("net: slow: %u frames in %.1f s (%.0f a second); the frames waited %.1f s for the network%s%s", kFrames, span / 1000.0,
          kFrames * 1000.0 / span, g_slow.waited / 1000.0, who.empty() ? "" : ": ", who.c_str());
     if (line.empty())
-      line = net ? (g_role == Role::Host ? L"" : L"Игра идёт медленно: ждём данные от хоста.")
-                 : L"Игра идёт медленно: этот ПК не успевает. Уменьшите сглаживание или разрешение (ОПЦИИ → ЭКРАН).";
+      line = net ? (g_role == Role::Host ? L"" : i18n::tr(L"Игра идёт медленно: ждём данные от хоста.", L"Slow game. Waiting for the host's data."))
+                 : i18n::tr(L"Игра идёт медленно: этот ПК не успевает. Уменьшите сглаживание или разрешение (ОПЦИИ → ЭКРАН).", L"Slow game. Lower anti-aliasing or resolution in Options - Display.");
     DWORD t = GetTickCount();
     // (one slow stretch is a stage loading: said on screen from the second in a row)
     if (!line.empty() && g_slow.run >= 1 && t - g_slow.told > 20000) {
@@ -2214,8 +2270,8 @@ void slow_report(uint32_t frame) {  // (g_mu not held)
 
 bool frame_input(uint32_t frame, sim::FrameInput* out) {
   g_game_frame = frame;
-  if (g_restart_rejoin.exchange(false)) restart_rejoin();
   ULONGLONG start = GetTickCount64(), last_present = 0;
+  ULONGLONG next_repair = start + kWaitShowMs;
   bool shown = false;
   if (!g_slow.freq.QuadPart) QueryPerformanceFrequency(&g_slow.freq);
   LARGE_INTEGER wait0, wait1;
@@ -2223,23 +2279,44 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
   uint8_t missing = 0;
   std::unique_lock<std::mutex> lk(g_mu);
   auto have = [frame] { return frame < g_all.size() && g_all[frame].frame == frame; };
-  while (!have()) {
+  for (;;) {
+    if (g_restart_rejoin.exchange(false)) {
+      lk.unlock();
+      if (restart_rejoin()) return false;
+      lk.lock();
+      g_error = i18n::tr("Не удалось перезапустить игру. Подключитесь к хосту заново.", "Could not restart the game. Please rejoin the host.");
+      g_phase = Phase::Ended;
+      g_cancel_request = true;
+    }
     if (g_role == Role::Host)
       for (int p = 1; p < kMax; ++p)
         if (takes_part(p, g_next_bundle) && g_in[p][g_next_bundle % kRing].frame != g_next_bundle)
           missing |= (uint8_t)(1u << p);
     if (g_phase == Phase::Ended || g_stop) {
       g_active = false;
-      std::string why = g_error.empty() ? "Сессия закончилась." : g_error;
+      g_hurry = false;
+      g_missing = 0;
+      std::string why = g_error.empty() ? i18n::tr("Сессия закончилась.", "Session ended.") : g_error;
       lk.unlock();
+      if (g_fast.exchange(false)) quiet(false);
       overlay::clear_panel();
-      overlay::notify(wide(why) + L" Игра продолжается без сети.", 8.0, 0xFFFF8060);
+      overlay::notify(wide(why) + i18n::tr(L" Игра продолжается без сети.", L" Continuing offline."), 8.0, 0xFFFF8060);
       LOGW("net: session over at frame %u: %s", frame, why.c_str());
       return false;
+    }
+    if (have()) {
+      g_missing = 0;
+      break;
     }
     g_cv.wait_for(lk, std::chrono::milliseconds(5));
     ULONGLONG now = GetTickCount64();
     if (now - start < kWaitShowMs) continue;
+    // While replaying, the host can advance by more than the eight frames
+    // repeated on the input channel. A hole then never heals by waiting.
+    if (g_role == Role::Client && g_newest >= frame + tmnp::kHistory && now >= next_repair) {
+      g_missing = frame;
+      next_repair = now + 3000;
+    }
     // Late: keep the window alive and say whom we wait for.
     std::wstring who;
     if (g_role == Role::Host) {
@@ -2250,19 +2327,19 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
       for (int p = 1; p < kMax; ++p)
         if ((g_waiting >> p) & 1)
           who += (who.empty() ? L"" : L", ") + (L"P" + std::to_wstring(p + 1) + L" " + wide(g_pl[p].name));
-      if (who.empty()) who = L"хоста";
+      if (who.empty()) who = i18n::tr(L"хоста", L"host");
     }
     lk.unlock();
     if (!pump(nullptr)) {
       lk.lock();
-      g_error = "Игра закрывается.";
+      g_error = i18n::tr("Игра закрывается.", "Closing game.");
       g_phase = Phase::Ended;
       continue;
     }
     if (now - last_present >= 50) {
       last_present = now;
-      overlay::set_panel({{L"Ожидание: " + (who.empty() ? std::wstring(L"сеть") : who), 0xFFFFD040, true},
-                          {L"(" + std::to_wstring((now - start) / 1000) + L" с)", 0xFFB0B0B0, false}},
+      overlay::set_panel({{i18n::tr(L"Ожидание: ", L"Waiting for ") + (who.empty() ? std::wstring(i18n::tr(L"сеть", L"network")) : who), 0xFFFFD040, true},
+                          {L"(" + std::to_wstring((now - start) / 1000) + i18n::tr(L" с)", L" s)"), 0xFFB0B0B0, false}},
                          true);
       video::present_now(false);
       shown = true;
@@ -2282,7 +2359,9 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
   // We joined a running game: replay it at full speed until the host lets our pad in (which
   // needs our input to reach its newest frame); far behind, without showing each frame. A player
   // back after a drop or a desync is in the old frames too: in is a frame after the history.
-  if (g_late && !g_late_in && ((b.players >> g_me) & 1) && frame > g_hist_end && g_hist_end) g_late_in = true;
+  if (g_late && ((b.players >> g_me) & 1) && frame > g_hist_end) {
+    g_late = false;  // subsequent outages use the normal in-place recovery
+  }
   bool boot = (b.flags & sim::kBoot) != 0;
   // This frame was made without us though we are a player of the session: our link was gone for a while,
   // the others went on, and the host took us back (return_in_place). At full speed to the newest frame
@@ -2293,9 +2372,9 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
     was_left_out = left_out;
     LOGI(left_out ? "net: the game went on without us from frame %u (the link was gone): catching up to get back in"
                   : "net: back in the game at frame %u", frame);
-    if (!left_out) overlay::notify(L"Связь восстановлена: вы снова в игре.", 4.0, 0xFF80FF80);
+    if (!left_out) overlay::notify(i18n::tr(L"Связь восстановлена: вы снова в игре.", L"Reconnected. You are back in the game."), 4.0, 0xFF80FF80);
   }
-  bool hurry = boot || (g_late && !g_late_in) || left_out;
+  bool hurry = boot || g_late || left_out;
   g_hurry = hurry;
   if (g_role == Role::Client) {  // two minutes in step: an earlier desync is behind us
     if (hurry) g_sync_frames = 0;
@@ -2334,17 +2413,17 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
       double ms = pace > 0.07 ? (double)(newest - frame) / (pace - 0.06) : 0;
       int s = (int)(ms / 1000.0 + 0.5);
       if (s >= 60)
-        left = L"осталось около " + std::to_wstring((s + 30) / 60) + L" мин";
+        left = i18n::tr(L"осталось около ", L"about ") + std::to_wstring((s + 30) / 60) + i18n::tr(L" мин", L" min left");
       else if (s >= 3)
-        left = L"осталось около " + std::to_wstring(s) + L" с";
+        left = i18n::tr(L"осталось около ", L"about ") + std::to_wstring(s) + i18n::tr(L" с", L" s left");
     }
     if (boot)
-      overlay::set_panel({{L"Загрузка сетевой игры...", 0xFFFFD040, true}}, true);
+      overlay::set_panel({{i18n::tr(L"Загрузка сетевой игры...", L"Loading network game..."), 0xFFFFD040, true}}, true);
     else
-      overlay::set_panel({{L"Подключение к игре", 0xFFFFD040, true},
+      overlay::set_panel({{i18n::tr(L"Подключение к игре", L"Joining game"), 0xFFFFD040, true},
                           {std::to_wstring(frame * 100ull / (newest ? newest : 1)) + L"%" + (left.empty() ? L"" : L"   " + left),
                            0xFFFFFFFF, true},
-                          {L"Игра догоняет то, что уже сыграно. У остальных она не останавливается.", 0xFFB0B0B0, false}},
+                          {i18n::tr(L"Игра догоняет то, что уже сыграно. У остальных она не останавливается.", L"Catching up while the others keep playing."), 0xFFB0B0B0, false}},
                          true);
   }
   if (shown) overlay::clear_panel();
@@ -2372,12 +2451,17 @@ bool take_begin(uint32_t* seed) {
   // At this game's title menu only (a player coming in may still be starting up): there every game
   // is in the same state.
   if (!g_begin.load()) return false;
+  // The host can disappear after Start but before this game's title menu.
+  if (g_stop || g_phase != Phase::Playing) {
+    g_begin = false;
+    return false;
+  }
   if (!menus::title_menu_up()) {
     if (menus::title_before_menu()) sim::run_to_title_menu();  // at the opening / НАЖМИ СТАРТ: on to the menu
     static DWORD told = 0;
     if (GetTickCount() - told > 4000) {
       told = GetTickCount();
-      overlay::notify(L"Сетевая игра началась: выйдите в главное меню, чтобы войти в неё.", 4.0, 0xFFFFD040);
+      overlay::notify(i18n::tr(L"Сетевая игра началась: выйдите в главное меню, чтобы войти в неё.", L"Return to the main menu to join the network game."), 4.0, 0xFFFFD040);
     }
     return false;
   }
@@ -2420,8 +2504,8 @@ bool take_begin(uint32_t* seed) {
   {
     int n = 0;
     for (int p = 0; p < kMax; ++p) n += (g_players >> p) & 1;
-    overlay::notify(n >= 2 ? L"Сетевая игра началась. Игроков: " + std::to_wstring(n) + L". Меню ведёт любой игрок."
-                           : L"Сетевая игра началась. Друзья могут войти по ходу игры.",
+    overlay::notify(n >= 2 ? i18n::tr(L"Сетевая игра началась. Игроков: ", L"Network game started. Players: ") + std::to_wstring(n) + i18n::tr(L". Меню ведёт любой игрок.", L". Anyone can use the menu.")
+                           : i18n::tr(L"Сетевая игра началась. Друзья могут войти по ходу игры.", L"Network game started. Friends can join at any time."),
                     6.0, 0xFF8CFF8C);
   }
   LOGI("net: the session begins in the running game: P%d, input delay %u", g_me + 1, g_delay);

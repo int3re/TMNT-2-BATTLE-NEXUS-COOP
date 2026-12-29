@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/gamefont.h"
 
 #include <windows.h>
@@ -46,6 +47,7 @@ void detect() {
     }
     if (*c >= 0xC0 && *c <= 0xFF) g_enc = Enc::Cp1251;
   }
+  if (g_enc == Enc::English) i18n::english = true;  // no Cyrillic in this font
   LOGI("gamefont: the game's texts are %s", g_enc == Enc::Unicode  ? "Russian (Unicode)"
                                             : g_enc == Enc::Cp1251 ? "Russian (Windows-1251 codes)"
                                                                    : "not Russian (English words used)");
@@ -89,7 +91,7 @@ bool ready() { return font() != nullptr && patch::read<void*>(game::kSystem2D) !
 
 std::wstring text(const char* ru, const char* en) {
   detect();
-  if (g_enc == Enc::English) return utf16(en);
+  if (i18n::english) return say(utf16(en));
   std::wstring w = utf16(ru);
   if (g_enc == Enc::Unicode) return w;
   if (g_enc == Enc::Remapped) {
@@ -157,7 +159,7 @@ std::wstring say(const std::wstring& s) {
 
 std::wstring say(const char* ru, const char* en) {
   detect();
-  return g_enc == Enc::English ? utf16(en) : say(utf16(ru));
+  return say(utf16(i18n::tr(ru, en)));
 }
 
 std::wstring name(const std::wstring& s) {

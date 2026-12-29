@@ -13,6 +13,7 @@
 // until:screen:ms, type:text, shot:file, keydown:vk:scan:extended, rdown, xdown:n, state, quit), --out <file>
 // (a log of what happened), --drive-next "<script>" (the script of the launcher this one starts in its place:
 // without it a launcher run by a script starts no other).
+#include "common/language.h"
 #include "launcher/launcher.h"
 
 #include <dwmapi.h>
@@ -170,7 +171,7 @@ void start_job(Pending kind) {
   Release rel = kind == Pending::Launcher ? g.rel : offer();
   bool download = kind == Pending::Launcher || (kind == Pending::Install && core::newer_on_github(g.rel, g.assets_blocked));
   if (kind == Pending::Install && !rel.known) {
-    flash(L"В этом лаунчере нет мода: скачайте лаунчер заново");
+    flash(i18n::tr(L"В этом лаунчере нет мода: скачайте лаунчер заново", L"No mod in this launcher. Download it again"));
     return;
   }
   g_job = true;
@@ -212,7 +213,7 @@ void problem(const wchar_t* title, const std::wstring& text, const wchar_t* prim
   g.problem_title = title;
   g.problem_text = text;
   g.problem_primary = primary;
-  g.problem_secondary = L"НАЗАД";
+  g.problem_secondary = i18n::tr(L"НАЗАД", L"BACK");
   g.fix = fix;
   g.fix2 = Fix::Back;
   set_screen(Screen::Problem);
@@ -227,14 +228,14 @@ std::wstring reason(const std::wstring& log) {
     if (e == std::wstring::npos) e = log.size();
     std::wstring line = log.substr(p, e - p);
     if (!line.empty()) last = line;
-    if (line.rfind(L"не удалось", 0) == 0 || line.find(L"не уда") != std::wstring::npos || line.find(L"нет ") != std::wstring::npos ||
-        line.find(L"запущена") != std::wstring::npos)
-      why = line;
+    // A worker can finish after a language switch.
+    for (const wchar_t* word : {L"не уда", L"нет ", L"запущена", L"could not", L"missing ", L"running"})
+      if (line.find(word) != std::wstring::npos) why = line;
     p = e + 1;
   }
   std::wstring out = why.empty() ? last : why;
   if (!out.empty()) out[0] = static_cast<wchar_t>(towupper(out[0]));
-  return out.empty() ? L"Причина не названа" : out;
+  return out.empty() ? i18n::tr(L"Причина не названа", L"No reason given") : out;
 }
 
 // A newer launcher file is at hand (downloaded and checked): it takes this one's place. True: it has.
@@ -244,11 +245,11 @@ bool take_newer_launcher(const std::wstring& file, bool say) {
   if (core::replace_self(file)) {
     g.swapped = true;
     logf(L"launcher replaced by " + p.launcher_version);
-    if (say) flash(L"Лаунчер обновлён до " + p.launcher_version + L": новая версия откроется при следующем запуске", 7000);
+    if (say) flash(i18n::tr(L"Лаунчер обновлён до ", L"Launcher updated to ") + p.launcher_version + i18n::tr(L": новая версия откроется при следующем запуске", L". The new version will open next time"), 7000);
     return true;
   }
   logf(L"launcher NOT replaced");
-  if (say) flash(L"Лаунчер не смог заменить свой файл: скачайте новый со страницы релиза", 7000);
+  if (say) flash(i18n::tr(L"Лаунчер не смог заменить свой файл: скачайте новый со страницы релиза", L"Could not replace the launcher. Download it from the release page"), 7000);
   if (say && g.set.self_skip != p.launcher_version) {  // (a folder closed to its user: not tried by itself at every start)
     g.set.self_skip = p.launcher_version;
     core::save_settings(g.set);
@@ -319,9 +320,9 @@ void on_done(Done* d) {
   if (self && d->step != core::Step::Ok) {  // (done by itself: no screen about it, the start goes on as it would)
     go_decided();
     if (d->step != core::Step::Cancelled) {
-      flash(d->step == core::Step::NetFail ? std::wstring(L"Лаунчер не обновился: загрузка не удалась. Играть можно как раньше")
-            : d->step == core::Step::BadSum ? std::wstring(L"Лаунчер не обновился: файл с GitHub повреждён. Играть можно как раньше")
-            : L"Лаунчер не обновился: " + reason(d->log), 7000);
+      flash(d->step == core::Step::NetFail ? std::wstring(i18n::tr(L"Лаунчер не обновился: загрузка не удалась. Играть можно как раньше", L"Launcher download failed. You can still play"))
+            : d->step == core::Step::BadSum ? std::wstring(i18n::tr(L"Лаунчер не обновился: файл с GitHub повреждён. Играть можно как раньше", L"Launcher update file is corrupt. You can still play"))
+            : i18n::tr(L"Лаунчер не обновился: ", L"Launcher update failed. ") + reason(d->log), 7000);
       after_self_update();
     }
     delete d;
@@ -339,7 +340,7 @@ void on_done(Done* d) {
           core::save_settings(g.set);
         }
         go_decided();
-        flash(L"Мод установлен: версия " + g.inst.version);
+        flash(i18n::tr(L"Мод установлен: версия ", L"Mod installed. Version ") + g.inst.version);
         take_newer_launcher(d->package, false);
       } else if (d->kind == Pending::Launcher) {
         go_decided();
@@ -347,33 +348,33 @@ void on_done(Done* d) {
         if (g_hwnd && self) after_self_update();  // (this launcher goes on: its file could not be replaced, or a script runs it)
       } else {
         go_decided();
-        flash(L"Мод удалён из папки игры");
+        flash(i18n::tr(L"Мод удалён из папки игры", L"Mod removed from the game folder"));
       }
       break;
     case core::Step::Cancelled:
       go_decided();
       break;
     case core::Step::NetFail:
-      problem(L"Загрузка не удалась",
-              L"Сервер загрузок GitHub не ответил, или связь оборвалась. Проверьте интернет и прокси в настройках.",
-              L"ПОВТОРИТЬ", Fix::Retry);
+      problem(i18n::tr(L"Загрузка не удалась", L"Download failed"),
+              i18n::tr(L"Сервер загрузок GitHub не ответил, или связь оборвалась. Проверьте интернет и прокси в настройках.", L"Could not download from GitHub. Check your connection and proxy in Settings."),
+              i18n::tr(L"ПОВТОРИТЬ", L"RETRY"), Fix::Retry);
       break;
     case core::Step::BadSum:
-      problem(L"Файл повреждён",
-              L"Контрольная сумма скачанного файла не совпала с той, что указана в релизе. Файл удалён — скачайте его ещё раз.",
-              L"СКАЧАТЬ ЗАНОВО", Fix::Retry);
+      problem(i18n::tr(L"Файл повреждён", L"Corrupt file"),
+              i18n::tr(L"Контрольная сумма скачанного файла не совпала с той, что указана в релизе. Файл удалён — скачайте его ещё раз.", L"The checksum did not match the release. The file was removed. Please download it again."),
+              i18n::tr(L"СКАЧАТЬ ЗАНОВО", L"DOWNLOAD AGAIN"), Fix::Retry);
       break;
     case core::Step::BadPackage:
-      problem(L"В релизе не тот файл", reason(d->log) + L". Попробуйте позже или скачайте лаунчер со страницы релиза.",
-              L"ПОВТОРИТЬ", Fix::Retry);
+      problem(i18n::tr(L"В релизе не тот файл", L"Wrong release file"), reason(d->log) + i18n::tr(L". Попробуйте позже или скачайте лаунчер со страницы релиза.", L". Try later or download the launcher from the release page."),
+              i18n::tr(L"ПОВТОРИТЬ", L"RETRY"), Fix::Retry);
       break;
     case core::Step::Denied:
-      problem(L"Нужно разрешение Windows",
-              L"Игра лежит в папке, куда обычной программе писать нельзя. Windows спросит разрешение — без него мод не поставить и не убрать.",
-              L"ПОВТОРИТЬ", Fix::Retry);
+      problem(i18n::tr(L"Нужно разрешение Windows", L"Windows permission required"),
+              i18n::tr(L"Игра лежит в папке, куда обычной программе писать нельзя. Windows спросит разрешение — без него мод не поставить и не убрать.", L"Windows needs permission to write to the game folder to install or remove the mod."),
+              i18n::tr(L"ПОВТОРИТЬ", L"RETRY"), Fix::Retry);
       break;
     default:
-      problem(d->kind == Pending::Uninstall ? L"Удаление не удалось" : L"Установка не удалась", reason(d->log) + L".", L"ПОВТОРИТЬ",
+      problem(d->kind == Pending::Uninstall ? i18n::tr(L"Удаление не удалось", L"Removal failed") : i18n::tr(L"Установка не удалась", L"Installation failed"), reason(d->log) + L".", i18n::tr(L"ПОВТОРИТЬ", L"RETRY"),
               Fix::Retry);
       break;
   }
@@ -440,7 +441,7 @@ void play() {
   if (!g.has_game || g.launching) return;
   logf(L"play");
   if (!g_drive && !core::launch_game(g.set.game_dir)) {
-    flash(L"Не удалось запустить TMNT2.exe");
+    flash(i18n::tr(L"Не удалось запустить TMNT2.exe", L"Could not start TMNT2.exe"));
     return;
   }
   g.launching = true;
@@ -455,7 +456,7 @@ void choose_folder() {
   else if (!core::pick_folder(g_hwnd, g.set.game_dir, dir)) return;
   if (dir.empty()) return;
   if (!core::has_game(dir)) {
-    flash(L"В этой папке нет TMNT2.exe");
+    flash(i18n::tr(L"В этой папке нет TMNT2.exe", L"TMNT2.exe is missing from this folder"));
     return;
   }
   logf(L"folder chosen");
@@ -498,7 +499,7 @@ void fix(Fix f) {
 
 // A setting of the game was not written: why, in the footer.
 void say_why() {
-  flash(gset::error().empty() ? std::wstring(L"Настройка не записалась") : gset::error(), 8000);
+  flash(gset::error().empty() ? std::wstring(i18n::tr(L"Настройка не записалась", L"Could not save setting")) : gset::error(), 8000);
 }
 
 // УПРАВЛЕНИЕ: the key (or mouse button) for the action that waits for one.
@@ -506,9 +507,9 @@ void bind_key(int code) {
   const int action = g.capture;
   if (action < 0) return;
   if (!gset::key_allowed(code)) {  // (the cell goes on waiting)
-    flash(code == 0x1C || code == 0x9C ? std::wstring(L"Enter — это Start и «выбрать» в меню: игра его не отдаёт")
-          : code == 0xC8 || code == 0xD0 || code == 0xCB || code == 0xCD ? std::wstring(L"Стрелки ходят и так, всегда: назначать их не нужно")
-          : L"Эту клавишу игра не берёт: " + gset::key_name(code));
+    flash(code == 0x1C || code == 0x9C ? std::wstring(i18n::tr(L"Enter — это Start и «выбрать» в меню: игра его не отдаёт", L"Enter is reserved for Start and menu selections"))
+          : code == 0xC8 || code == 0xD0 || code == 0xCB || code == 0xCD ? std::wstring(i18n::tr(L"Стрелки ходят и так, всегда: назначать их не нужно", L"Arrow keys always work and cannot be reassigned"))
+          : i18n::tr(L"Эту клавишу игра не берёт: ", L"Unsupported key: ") + gset::key_name(code));
     return;
   }
   g.capture = -1;
@@ -555,6 +556,13 @@ void act(int id) {
     case H_Min:
       ShowWindow(g_hwnd, SW_MINIMIZE);
       return;
+    case H_Language:
+      g.set.english = !g.set.english;
+      i18n::english = g.set.english;
+      SetWindowTextW(g_hwnd, i18n::tr(L"tmnt2net — лаунчер", L"tmnt2net launcher"));
+      core::save_settings(g.set);
+      if (g.screen == Screen::Settings && g.tab != Tab::Launcher) load_game_settings();
+      break;
     case H_Settings:
       if (g.screen == Screen::Settings) {
         set_screen(g.back);
@@ -605,8 +613,8 @@ void act(int id) {
           break;
         case Screen::NoGame: choose_folder(); break;
         case Screen::Running:
-          if (core::close_game(g.set.game_dir)) flash(L"Игру попросили закрыться");
-          else flash(L"Окно игры не найдено: закройте её сами");
+          if (core::close_game(g.set.game_dir)) flash(i18n::tr(L"Игру попросили закрыться", L"Asked the game to close"));
+          else flash(i18n::tr(L"Окно игры не найдено: закройте её сами", L"Game window not found. Please close it manually"));
           break;
         case Screen::Problem: fix(g.fix); break;
         default: break;
@@ -676,13 +684,13 @@ void act(int id) {
     case H_OpenLog: {
       std::wstring log = core::join(g.set.game_dir, L"tmnt2net.log");
       if (g.has_game && core::exists(log)) open_url(log);
-      else flash(L"Журнала пока нет: игра с модом ещё не запускалась");
+      else flash(i18n::tr(L"Журнала пока нет: игра с модом ещё не запускалась", L"No log yet. Run the game with the mod first"));
       break;
     }
     case H_DesyncLogs: {
       std::wstring log = g.has_game ? newest_desync_log(g.set.game_dir) : L"";
       if (log.empty()) {
-        flash(L"Журналов рассинхронизации нет");
+        flash(i18n::tr(L"Журналов рассинхронизации нет", L"No desync logs"));
       } else {
         logf(L"desync log shown");
         std::wstring args = L"/select,\"" + log + L"\"";
@@ -691,12 +699,12 @@ void act(int id) {
       break;
     }
     case H_Reinstall:
-      if (!g.has_game) flash(L"Сначала укажите папку игры");
+      if (!g.has_game) flash(i18n::tr(L"Сначала укажите папку игры", L"Select the game folder first"));
       else if (!g_job) start_job(Pending::Install);
       break;
     case H_Uninstall:
       if (!g.inst.present) {
-        flash(L"Мод не установлен");
+        flash(i18n::tr(L"Мод не установлен", L"Mod not installed"));
       } else if (!g.confirm_uninstall) {
         g.confirm_uninstall = true;
         g_confirm_until = GetTickCount64() + 5000;
@@ -780,7 +788,7 @@ int hit_by_name(const std::wstring& n) {
   static const struct {
     const wchar_t* name;
     int id;
-  } names[] = {{L"settings", H_Settings}, {L"min", H_Min}, {L"close", H_Close}, {L"primary", H_Primary},
+  } names[] = {{L"language", H_Language}, {L"settings", H_Settings}, {L"min", H_Min}, {L"close", H_Close}, {L"primary", H_Primary},
                {L"secondary", H_Secondary}, {L"folder", H_Folder}, {L"link", H_PaperLink}, {L"copy", H_Copy},
                {L"cancel", H_Cancel}, {L"repo", H_Repo}, {L"back", H_Back}, {L"t1", H_Toggle1}, {L"t2", H_Toggle2},
                {L"t3", H_Toggle3}, {L"t4", H_Toggle4}, {L"proxy_auto", H_ProxyAuto}, {L"proxy_none", H_ProxyNone}, {L"proxy_own", H_ProxyOwn},
@@ -968,7 +976,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
       ScreenToClient(hwnd, &p);
       float s = scale_of(hwnd);
-      if (p.y / s < 48 && p.x / s < 824) return HTCAPTION;  // the header drags the window
+      if (p.y / s < 48 && p.x / s < 776) return HTCAPTION;  // the header drags the window
       return HTCLIENT;
     }
     case WM_NCLBUTTONDBLCLK:
@@ -1027,7 +1035,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MBUTTONDOWN:
     case WM_XBUTTONDOWN:
       if (g.capture < 0) break;
-      if (msg == WM_MBUTTONDOWN) flash(L"Средняя кнопка мыши занята: она возвращает обычное расстояние камеры");
+      if (msg == WM_MBUTTONDOWN) flash(i18n::tr(L"Средняя кнопка мыши занята: она возвращает обычное расстояние камеры", L"Middle click is reserved for resetting the camera zoom"));
       else bind_key(msg == WM_RBUTTONDOWN ? gset::kMouseRight : HIWORD(wp) == XBUTTON1 ? gset::kMouse4 : gset::kMouse5);
       return msg == WM_XBUTTONDOWN ? TRUE : 0;
     case WM_SYSKEYDOWN:
@@ -1118,20 +1126,20 @@ int headless(int verb, const std::wstring& dir, bool quiet, const std::wstring& 
   std::wstring log;
   pkg::Result r = pkg::Result::Failed;
   if (dir.empty()) {
-    log = L"не указана папка игры\n";
+    log = i18n::tr(L"не указана папка игры\n", L"missing game folder\n");
   } else if (verb == 1) {
     pkg::Package p;
     if (p.open(package)) {
       r = pkg::install(p, dir, log);
-      if (r == pkg::Result::Ok) log = L"Мод tmnt2net " + p.version + L" установлен в:\n" + dir + L"\n\n" + log;
+      if (r == pkg::Result::Ok) log = i18n::tr(L"Мод tmnt2net ", L"tmnt2net ") + p.version + i18n::tr(L" установлен в:\n", L" installed in\n") + dir + L"\n\n" + log;
     } else {
-      log = package.empty() ? L"в этом лаунчере нет мода\n" : L"в файле " + package + L" нет мода\n";
+      log = package.empty() ? i18n::tr(L"в этом лаунчере нет мода\n", L"this launcher does not contain a mod\n") : i18n::tr(L"в файле ", L"file ") + package + i18n::tr(L" нет мода\n", L" does not contain a mod\n");
     }
   } else {
     r = pkg::uninstall(dir, log);
-    if (r == pkg::Result::Ok) log = L"Мод tmnt2net удалён из:\n" + dir + L"\n\n" + log;
+    if (r == pkg::Result::Ok) log = i18n::tr(L"Мод tmnt2net удалён из:\n", L"tmnt2net removed from\n") + dir + L"\n\n" + log;
   }
-  if (r != pkg::Result::Ok) log = L"Не получилось.\n\n" + log;
+  if (r != pkg::Result::Ok) log = i18n::tr(L"Не получилось.\n\n", L"Operation failed.\n\n") + log;
   if (!quiet) {
     MessageBoxW(nullptr, log.c_str(), L"tmnt2net", MB_OK | (r == pkg::Result::Ok ? MB_ICONINFORMATION : MB_ICONERROR));
   } else if (AttachConsole(ATTACH_PARENT_PROCESS)) {
@@ -1192,10 +1200,12 @@ int run(int argc, wchar_t** argv) {
       g_after_update = next();
     }
   }
+  core::load_settings(g.set);
+  i18n::english = g.set.english;
   g_start = GetTickCount64();
   if (verb) return headless(verb, core::trimmed(verb_dir), quiet, package);
   if (!gfx::init()) {
-    MessageBoxW(nullptr, L"Не удалось включить Direct2D: лаунчеру нужна Windows 10 или новее.", L"tmnt2net", MB_ICONERROR);
+    MessageBoxW(nullptr, i18n::tr(L"Не удалось включить Direct2D: лаунчеру нужна Windows 10 или новее.", L"Direct2D startup failed. Windows 10 or later is required."), L"tmnt2net", MB_ICONERROR);
     return 3;
   }
 
@@ -1222,7 +1232,6 @@ int run(int argc, wchar_t** argv) {
     gfx::shutdown();
     return dir.empty() ? 1 : 0;
   }
-  core::load_settings(g.set);
   if (check_only) {
     std::atomic<bool> never{false};
     core::CheckResult r = core::check(g.set, never);
@@ -1274,7 +1283,7 @@ int run(int argc, wchar_t** argv) {
   }
   int w = MulDiv(kW, dpi, 96), h = MulDiv(kH, dpi, 96);
   int x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - w) / 2, y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - h) / 2;
-  g_hwnd = CreateWindowExW(0, kClass, L"tmnt2net — лаунчер", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, x, y, w, h, nullptr, nullptr,
+  g_hwnd = CreateWindowExW(0, kClass, i18n::tr(L"tmnt2net — лаунчер", L"tmnt2net launcher"), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, x, y, w, h, nullptr, nullptr,
                            inst, nullptr);
   if (!g_hwnd) return 3;
   UINT real = GetDpiForWindow(g_hwnd);  // (the screen it landed on may have another scale)
@@ -1296,7 +1305,7 @@ int run(int argc, wchar_t** argv) {
   if (!core::drop_old_self()) g_drop_old_until = GetTickCount64() + 15000;
   if (!g_after_update.empty()) {
     logf(L"started by launcher " + g_after_update + L" in its place");
-    flash(L"Лаунчер обновлён: " + g_after_update + L" → " + kLauncherVersion, 7000);
+    flash(i18n::tr(L"Лаунчер обновлён: ", L"Launcher updated from ") + g_after_update + L" → " + kLauncherVersion, 7000);
   }
   refresh_installed();
   logf(std::wstring(L"start: game ") + (g.has_game ? L"found" : L"not found") + L", mod " +
@@ -1338,6 +1347,10 @@ int run(int argc, wchar_t** argv) {
 }  // namespace lz
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+  // Direct2D's first draw can load winmm.dll. Next to TMNT2.exe that is the
+  // game's ASI loader, which would load the mod into the launcher itself.
+  // The launcher needs only system DLLs. TMNT2.exe runs in its own process.
+  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   int argc = 0;
   wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);

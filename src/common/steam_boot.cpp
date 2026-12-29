@@ -1,6 +1,7 @@
 // Picks real Steam or the lab mock and hands out the matching transport and
 // lobby objects. Real Steam lives in steam_real.cpp / lobby_steam.cpp (or
 // steam_stub.cpp without the SDK), the mock in steam_mock.cpp.
+#include "common/language.h"
 #include "common/steam_boot.h"
 
 #include <cctype>
@@ -12,7 +13,7 @@
 namespace steam {
 namespace {
 enum class Mode { Off, Real, Mock } g_mode = Mode::Off;
-std::string g_reason = "Steam ещё не запускался";
+std::string g_reason;
 }  // namespace
 
 bool boot(const Config& cfg) {
@@ -45,7 +46,9 @@ void shutdown() {
   g_mode = Mode::Off;
 }
 
-std::string unavailable_reason() { return g_reason; }
+std::string unavailable_reason() {
+  return g_reason.empty() ? i18n::tr("Steam ещё не запускался", "Steam has not started yet") : g_reason;
+}
 
 uint64_t my_id() {
   return g_mode == Mode::Real ? real::my_id() : g_mode == Mode::Mock ? mock::my_id() : 0;

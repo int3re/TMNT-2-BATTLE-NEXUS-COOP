@@ -2,6 +2,11 @@
 
 [← Back to the mod's page](../../README.en.md) · [All documentation](README.md) · [Русский](../LAUNCHER.md)
 
+Click **EN** or **RU** at the top of the launcher to change the interface language. The mod follows the
+launcher on the next game start. To override this, set `language = en` or `language = ru` under `[mod]`
+in `tmnt2net.ini`. Set `language = auto` to follow the launcher again. Fonts without Cyrillic use English.
+This setting leaves the original game language unchanged.
+
 `tmnt2net-launcher.exe` is the only file a player needs. **The mod is inside it**: the launcher finds the
 game, installs the mod, watches for updates and starts the game. Download it from the
 [Releases](https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP/releases/latest) page. The launcher itself needs

@@ -74,6 +74,10 @@ like keys: OPTIONS (ОПЦИИ) → CONTROLS (УПРАВЛЕНИЕ), or a ready 
 ### The gamepad is not detected or its buttons are mixed up
 
 - Check MOD SETTINGS (НАСТРОЙКИ МОДА) → GAMEPADS (ГЕЙМПАДЫ): the value must not be 0.
+- If input stops with Steam running, connect the controller **before** launching TMNT 2.
+  Leave `steam_invites = 1` in `[net]` or set it to `0` to skip background invitations entirely.
+  Choose **Network Game** to host or join a Steam lobby. If input stops in the lobby,
+  include the controller model, connection type and anonymized `pads:` lines in your report.
 - A gamepad can be plugged in after the game has started; it is detected by itself.
 - Buttons are reassigned in OPTIONS (ОПЦИИ) → CONTROLS (УПРАВЛЕНИЕ).
 
@@ -107,7 +111,7 @@ The reason is written on the screen. Usually it is:
 
 ### A Steam invitation does not work
 
-The invited player's game must be running. Check that `tmnt2net.ini` has `[net] steam_invites = 1`.
+The invited player's game must be running. For background invitations with a controller, set `steam_invites = always` under `[net]` in `tmnt2net.ini` and restart the game.
 
 ### The game runs slowly or in jerks
 

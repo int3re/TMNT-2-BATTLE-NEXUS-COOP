@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.17.3" src="https://img.shields.io/badge/version-0.17.3-2ea44f">
-  <img alt="launcher 1.3.1" src="https://img.shields.io/badge/launcher-1.3.1-8BE836">
+  <img alt="version 0.18.0" src="https://img.shields.io/badge/version-0.18.0-2ea44f">
+  <img alt="launcher 1.3.2" src="https://img.shields.io/badge/launcher-1.3.2-8BE836">
   <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4">
   <img alt="1–4 players" src="https://img.shields.io/badge/players-1–4-f59e0b">
   <img alt="Steam, LAN, IP" src="https://img.shields.io/badge/network-Steam%20·%20LAN%20·%20IP-1b2838">
@@ -43,10 +43,9 @@ The same kind of mod for other games: [TMNT (2003)](https://github.com/int3re/TM
 [The Incredibles: Rise of the Underminer](https://github.com/int3re/INCREDIBLES-RISE-OF-THE-UNDERMINER-COOP) ·
 [TMNT Mutant Melee](https://github.com/int3re/TMNT-MUTANT-MELEE-COOP) — see [Other mods](#other-mods).
 
-> **Language.** The mod was developed and tested with a Russian release of the game, so the screenshots are
-> in Russian, and so is the launcher. The full documentation is in English in [`docs/en/`](docs/en/README.md)
-> and in Russian in [`docs/`](docs/README.md). The mod's own menu texts have English counterparts for copies of
-> the game whose font has no Russian letters; that path is far less tested.
+> **Language** · Click **EN** at the top of the launcher to switch the launcher and mod to English.
+> To set the mod language separately, add `language = en` under `[mod]` in `tmnt2net.ini`.
+> The original game keeps its own language. EU executable support is pending [verification](https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP/issues/1).
 
 ## Contents
 
@@ -76,8 +75,8 @@ The same kind of mod for other games: [TMNT (2003)](https://github.com/int3re/TM
 </p>
 
 **[`tmnt2net-launcher.exe`](https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP/releases/latest/download/tmnt2net-launcher.exe)** is the only thing to download: the mod is inside it and there is no separate
-installer. The launcher finds the game, installs the mod, watches for updates and starts the game. Its
-interface is in Russian.
+installer. The launcher finds the game, installs the mod, watches for updates and starts the game. You can switch
+between English and Russian in the title bar.
 
 <table>
   <tr>
@@ -311,7 +310,7 @@ Every page exists in two languages: English in [`docs/en/`](docs/en/README.md), 
 
 ## Versions and compatibility
 
-The current version is **0.17.3**; it is shown under the game's title menu.
+The current version is **0.18.0**; it is shown under the game's title menu.
 
 In a network game everyone needs a compatible version of the mod: the game must run identically on every PC,
 so any change to how it plays also changes the protocol version. The host refuses a player with an
@@ -319,6 +318,7 @@ incompatible version and says why.
 
 | Mod versions | Play together |
 |---|---|
+| **0.18.0** | only with 0.18.0 (protocol 17) |
 | 0.17.1 – 0.17.3 | yes |
 | 0.17.0 | with 0.17.0 only |
 | 0.16.6 – 0.16.7 | yes |
@@ -329,7 +329,7 @@ incompatible version and says why.
 
 ## Project status
 
-The mod is in active development: version **0.17.3**, launcher **1.3.1**. What changed in every version, and
+The mod is in active development: version **0.18.0**, launcher **1.3.2**. What changed in every version, and
 why, is in the [changelog](docs/en/CHANGELOG.md).
 
 - **Network play** has been played in real games over Steam; the desyncs found in them from the players' logs
@@ -345,8 +345,7 @@ Known limits:
 - There is no exclusive full screen "as in the original": a borderless window over the whole monitor takes its
   place. In real full screen the game froze on Alt+Tab, and a network game waited on every PC.
 - In a network game one person plays on one PC: that PC's keyboard and gamepad are one player of the session.
-- The launcher is in Russian. The mod's texts inside the game exist in Russian and in English; the English ones
-  are far less tested.
+- During online rides, including stage 3-2, everyone uses the same camera to keep the game in sync.
 - Anything that depends on the active window — taking the keyboard, the real mouse — is not covered by the test
   bench: it is known from ordinary play only.
 

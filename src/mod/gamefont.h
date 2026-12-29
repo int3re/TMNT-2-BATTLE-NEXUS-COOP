@@ -16,7 +16,7 @@ bool ready();
 // UTF-8 text (Russian or English) in the game's text encoding. The Russian
 // version stores Cyrillic either as Unicode or as Windows-1251 codes; tmnt2net
 // looks at the game's own word for ОПЦИИ / ПАРАМЕТРЫ to tell. `en` is used when
-// the game is not Russian.
+// the game is not Russian or English is selected in the launcher / tmnt2net.ini.
 std::wstring text(const char* ru_utf8, const char* en);
 // The same for Unicode text from elsewhere (names, notices).
 std::wstring text(const std::wstring& s);

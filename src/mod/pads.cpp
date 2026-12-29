@@ -230,7 +230,9 @@ void sdl_init() {
   SDL_SetMainReady();
   SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
   SDL_SetHint(SDL_HINT_DIRECTINPUT_ENABLED, "0");  // other DirectInput pads stay with the game
-  SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+  // Keep the physical Xbox pad available if Steam remaps XInput for Spacewar.
+  // SDL handles de-duplication and falls back to XInput for virtual devices.
+  SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "1");
   SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
   SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "1");
   SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "1");
@@ -559,6 +561,13 @@ void on_keyboard(uint8_t keys[256]) {
 }
 
 void on_frame() { sdl_update(); }
+
+bool has_controller() {
+  sdl_update();
+  for (auto* controller : g_ctrl)
+    if (controller) return true;
+  return false;
+}
 
 sim::PadInput local_player() {
   // Every gamepad on this PC and the keyboard with the game's own default keys.

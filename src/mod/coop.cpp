@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/coop.h"
 
 #include <windows.h>
@@ -357,7 +358,7 @@ void draw_select_names() {
                                          : i < (int)g_test_names.size() ? g_test_names[i] : std::string();
     if (name.empty()) continue;
     std::wstring w = gamefont::name(wide_name(name));
-    if (w.empty()) w = gamefont::name(L"Р" + std::to_wstring(i + 1));  // nothing of it in the game's font
+    if (w.empty()) w = gamefont::name(i18n::tr(L"Р", L"P") + std::to_wstring(i + 1));  // nothing of it in the game's font
     if (w.size() > 20) w.resize(20);
     // A long name gets smaller letters (down to 10) to fit its panel; only then is it cut.
     float h = 14.0f, tw = gamefont::width(w, h);

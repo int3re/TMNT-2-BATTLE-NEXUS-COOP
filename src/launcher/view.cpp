@@ -1,6 +1,7 @@
 // The launcher's picture: every screen of the design, drawn from the model. Sizes and colours are the
 // design's (a 960 x 600 window: header 48, body 508, footer 44). The news sheet with its bandana is the
 // one of the first game's launcher, in this one's colours.
+#include "common/language.h"
 #include <algorithm>
 #include <cmath>
 
@@ -110,29 +111,30 @@ struct Vals {
   std::wstring path;
 };
 
-std::wstring proto_note(int protocol) { return protocol ? L"протокол " + std::to_wstring(protocol) : L""; }
+std::wstring proto_note(int protocol) { return protocol ? i18n::tr(L"протокол ", L"protocol ") + std::to_wstring(protocol) : L""; }
 
 void news(const Release& r, Vals& v, const wchar_t* tab) {
   v.tab = tab;
-  v.meta = r.version + (r.date.empty() ? L"" : L" · " + r.date);
-  v.title = r.title;
-  v.items = r.notes;
+  const auto& date = i18n::english ? r.date_iso : r.date;
+  v.meta = r.version + (date.empty() ? L"" : L" · " + date);
+  v.title = i18n::english ? r.title_en : r.title;
+  v.items = i18n::english ? r.notes_en : r.notes;
   if (v.items.empty()) {  // (a release without its description: an old one)
-    v.title = L"Версия " + r.version;
-    v.items = {L"Что в ней изменилось — на странице релиза на GitHub."};
+    v.title = i18n::tr(L"Версия ", L"Version ") + r.version;
+    v.items = {i18n::tr(L"Что в ней изменилось — на странице релиза на GitHub.", L"See the release page on GitHub for details.")};
   }
-  v.link = L"Все изменения на GitHub";
+  v.link = i18n::tr(L"Все изменения на GitHub", L"Full changelog on GitHub");
   v.link_url = std::wstring(kRepoUrl) + L"/releases";
 }
 
 void how_it_works(Vals& v) {
-  v.tab = L"КАК ЭТО РАБОТАЕТ";
+  v.tab = i18n::tr(L"КАК ЭТО РАБОТАЕТ", L"HOW IT WORKS");
   v.meta = L"tmnt2net";
-  v.title = L"Лаунчер мода";
-  v.items = {L"Мод лежит внутри лаунчера: ставится в папку игры одной кнопкой.",
-             L"При запуске лаунчер спрашивает у GitHub, не вышла ли версия новее.",
-             L"Игра по сети — пункт СЕТЕВАЯ ИГРА в главном меню игры."};
-  v.link = L"Страница мода на GitHub";
+  v.title = i18n::tr(L"Лаунчер мода", L"Mod launcher");
+  v.items = {i18n::tr(L"Мод лежит внутри лаунчера: ставится в папку игры одной кнопкой.", L"The mod is built in. Install it in your game folder with one click."),
+             i18n::tr(L"При запуске лаунчер спрашивает у GitHub, не вышла ли версия новее.", L"The launcher checks GitHub for updates on startup."),
+             i18n::tr(L"Игра по сети — пункт СЕТЕВАЯ ИГРА в главном меню игры.", L"Select NETWORK GAME in the main menu to play online.")};
+  v.link = i18n::tr(L"Страница мода на GitHub", L"Project on GitHub");
   v.link_url = kRepoUrl;
 }
 
@@ -140,15 +142,15 @@ void how_it_works(Vals& v) {
 // else the ones kept from the day it was installed.
 void installed_news(const Model& m, Vals& v) {
   if (m.inst.present && m.rel.known && m.rel.version == m.inst.version && !m.rel.notes.empty()) {
-    news(m.rel, v, L"В ЭТОЙ ВЕРСИИ");
+    news(m.rel, v, i18n::tr(L"В ЭТОЙ ВЕРСИИ", L"IN THIS VERSION"));
   } else if (m.inst.present && m.pack.known && m.pack.version == m.inst.version && !m.pack.notes.empty()) {
-    news(m.pack, v, L"В ЭТОЙ ВЕРСИИ");
-  } else if (m.inst.present && !m.set.notes.empty() && m.set.notes_version == m.inst.version) {
-    v.tab = L"В ЭТОЙ ВЕРСИИ";
-    v.meta = m.inst.version + L" · установлена";
+    news(m.pack, v, i18n::tr(L"В ЭТОЙ ВЕРСИИ", L"IN THIS VERSION"));
+  } else if (!i18n::english && m.inst.present && !m.set.notes.empty() && m.set.notes_version == m.inst.version) {
+    v.tab = i18n::tr(L"В ЭТОЙ ВЕРСИИ", L"IN THIS VERSION");
+    v.meta = m.inst.version + i18n::tr(L" · установлена", L" · installed");
     v.title = m.set.notes_title;
     v.items = m.set.notes;
-    v.link = L"Все изменения на GitHub";
+    v.link = i18n::tr(L"Все изменения на GitHub", L"Full changelog on GitHub");
     v.link_url = std::wstring(kRepoUrl) + L"/releases";
   } else {
     how_it_works(v);
@@ -169,34 +171,37 @@ Vals vals(const Model& m) {
   const Release& t = offer(m);
   const bool download = from_github(m);
   std::wstring have = m.inst.version.empty() ? L"" : m.inst.version;
-  std::wstring play_on = have.empty() ? L"ИГРАТЬ" : L"ИГРАТЬ НА " + have;
-  v.installed = !m.inst.present ? L"нет" : have.empty() ? L"?" : have;
-  v.installed_note = !m.inst.present ? L"мод не установлен" : have.empty() ? L"версия неизвестна" : proto_note(m.inst.protocol);
-  v.latest_label = L"НА GITHUB";
+  std::wstring play_on = have.empty() ? i18n::tr(L"ИГРАТЬ", L"PLAY") : i18n::tr(L"ИГРАТЬ НА ", L"PLAY ") + have;
+  v.installed = !m.inst.present ? i18n::tr(L"нет", L"none") : have.empty() ? L"?" : have;
+  v.installed_note = !m.inst.present ? i18n::tr(L"мод не установлен", L"mod not installed") : have.empty() ? i18n::tr(L"версия неизвестна", L"unknown version") : proto_note(m.inst.protocol);
+  v.latest_label = i18n::tr(L"НА GITHUB", L"ON GITHUB");
   v.latest = m.rel.known ? m.rel.version : L"—";
-  v.latest_note = m.rel.known ? proto_note(m.rel.protocol) : L"нет ответа";
-  v.path = m.has_game ? m.set.game_dir : L"(папка не выбрана)";
-  std::wstring how = download ? (t.pkg_size ? megabytes(t.pkg_size) + L" МБ с GitHub" : std::wstring(L"Файл с GitHub")) +
-                                    (t.pkg_sha256.empty() ? L" · в релизе нет контрольной суммы" : L" · после загрузки сверяется SHA-256")
-                              : L"Версия " + t.version + L" уже внутри лаунчера: скачивать ничего не нужно.";
-  std::wstring checked = m.checked_at.empty() ? L"GitHub: проверено только что"
-                                             : L"GitHub: проверено в " + m.checked_at + (m.via.empty() ? L"" : L", " + m.via);
+  v.latest_note = m.rel.known ? proto_note(m.rel.protocol) : i18n::tr(L"нет ответа", L"no response");
+  v.path = m.has_game ? m.set.game_dir : i18n::tr(L"(папка не выбрана)", L"(no folder selected)");
+  std::wstring how = download ? (t.pkg_size ? megabytes(t.pkg_size) + i18n::tr(L" МБ с GitHub", L" MB from GitHub") : std::wstring(i18n::tr(L"Файл с GitHub", L"File from GitHub"))) +
+                                    (t.pkg_sha256.empty() ? i18n::tr(L" · в релизе нет контрольной суммы", L" · no checksum provided") : i18n::tr(L" · после загрузки сверяется SHA-256", L" · SHA-256 verified after download"))
+                              : i18n::tr(L"Версия ", L"Version ") + t.version + i18n::tr(L" уже внутри лаунчера: скачивать ничего не нужно.", L" is built in. No download needed.");
+  std::wstring checked = m.checked_at.empty() ? i18n::tr(L"GitHub: проверено только что", L"GitHub checked just now")
+                                             : i18n::tr(L"GitHub: проверено в ", L"GitHub checked at ") + m.checked_at + (m.via.empty() ? L"" : L", " + m.via);
   // The footer's line where an answer of GitHub is not what the screen is about.
   auto github = [&]() {
     if (m.rechecking) {
-      v.net = L"GitHub: проверяю";
+      v.net = i18n::tr(L"GitHub: проверяю", L"Checking GitHub");
+      v.net_state = 1;
+    } else if (m.unchecked && !m.rel.known) {
+      v.net = i18n::tr(L"GitHub: не проверялось", L"GitHub not checked");
       v.net_state = 1;
     } else if (m.rel.known && !m.assets_blocked) {
       v.net = checked;
     } else {
-      v.net = m.assets_blocked ? L"GitHub: файлы не скачиваются" : L"GitHub: нет ответа";
+      v.net = m.assets_blocked ? i18n::tr(L"GitHub: файлы не скачиваются", L"GitHub download unavailable") : i18n::tr(L"GitHub: нет ответа", L"GitHub unavailable");
       v.net_state = 2;
     }
   };
   // The right box, when the version to install is the one inside this launcher.
   auto inside = [&]() {
     if (download || (m.rel.known && m.rel.version == t.version)) return;
-    v.latest_label = L"В ЭТОМ ЛАУНЧЕРЕ";
+    v.latest_label = i18n::tr(L"В ЭТОМ ЛАУНЧЕРЕ", L"BUILT IN");
     v.latest = t.version;
     v.latest_note = proto_note(t.protocol);
   };
@@ -204,16 +209,16 @@ Vals vals(const Model& m) {
     case Screen::Checking:
       v.offer = v.arrow = true;
       v.latest = L"· · ·";
-      v.latest_note = L"жду ответа";
+      v.latest_note = i18n::tr(L"жду ответа", L"waiting");
       v.latest_border = EDGE;
       v.compat = 3;
-      v.compat_text = L"Спрашиваю у GitHub, какая версия последняя.";
+      v.compat_text = i18n::tr(L"Спрашиваю у GitHub, какая версия последняя.", L"Checking GitHub for the latest version.");
       v.primary = play_on;
       v.icon = 2;
       v.primary_on = m.inst.present;
-      v.hint = L"Играть можно сразу: проверка идёт в фоне и запуск не задерживает.";
+      v.hint = i18n::tr(L"Играть можно сразу: проверка идёт в фоне и запуск не задерживает.", L"You can play while the launcher checks for updates.");
       installed_news(m, v);
-      v.net = L"GitHub: проверяю";
+      v.net = i18n::tr(L"GitHub: проверяю", L"Checking GitHub");
       v.net_state = 1;
       break;
     case Screen::Update:
@@ -222,19 +227,19 @@ Vals vals(const Model& m) {
       inside();
       if (m.inst.protocol && t.protocol && m.inst.protocol != t.protocol) {
         v.compat = 1;
-        v.compat_text = L"Протокол новый: с " + have + L" по сети не соединяется. Обновитесь всей командой.";
+        v.compat_text = i18n::tr(L"Протокол новый: с ", L"New protocol. Players on ") + have + i18n::tr(L" по сети не соединяется. Обновитесь всей командой.", L" cannot join. Everyone needs to update.");
       } else if (m.inst.protocol && m.inst.protocol == t.protocol) {
         v.compat = 2;
-        v.compat_text = L"Протокол тот же: с друзьями на " + have + L" играть можно.";
+        v.compat_text = i18n::tr(L"Протокол тот же: с друзьями на ", L"Same protocol. Friends on ") + have + i18n::tr(L" играть можно.", L" can join.");
       } else {
         v.compat = 5;
-        v.compat_text = L"Есть версия мода новее установленной.";
+        v.compat_text = i18n::tr(L"Есть версия мода новее установленной.", L"A newer version of the mod is available.");
       }
-      v.primary = L"ОБНОВИТЬ ДО " + t.version;
+      v.primary = i18n::tr(L"ОБНОВИТЬ ДО ", L"UPDATE TO ") + t.version;
       v.icon = 1;
       v.secondary = play_on;
       v.hint = how;
-      news(t, v, L"ЧТО НОВОГО");
+      news(t, v, i18n::tr(L"ЧТО НОВОГО", L"WHAT'S NEW"));
       v.copy = true;
       github();
       break;
@@ -243,44 +248,44 @@ Vals vals(const Model& m) {
       v.latest_border = accent;
       inside();
       v.compat = 2;
-      v.compat_text = L"Файлы игры не меняются: мод ставится рядом и убирается одной кнопкой.";
-      v.primary = L"УСТАНОВИТЬ МОД " + t.version;
+      v.compat_text = i18n::tr(L"Файлы игры не меняются: мод ставится рядом и убирается одной кнопкой.", L"One click installs or removes the mod. Original game files stay intact.");
+      v.primary = i18n::tr(L"УСТАНОВИТЬ МОД ", L"INSTALL MOD ") + t.version;
       v.icon = 1;
       v.hint = how;
-      news(t, v, L"ЧТО НОВОГО");
+      news(t, v, i18n::tr(L"ЧТО НОВОГО", L"WHAT'S NEW"));
       github();
       break;
     case Screen::Downloading:
       if (m.pending == Pending::Uninstall) installed_news(m, v);
-      else news(m.pending == Pending::Launcher ? m.rel : t, v, L"ЧТО НОВОГО");
+      else news(m.pending == Pending::Launcher ? m.rel : t, v, i18n::tr(L"ЧТО НОВОГО", L"WHAT'S NEW"));
       v.copy = m.rel.known;
-      v.net = !m.total ? L"Мод: из этого лаунчера" : m.stage == 0 ? L"GitHub: идёт загрузка" : L"GitHub: файл получен";
-      if (m.pending == Pending::Uninstall) v.net = L"Мод убирается из папки игры";
+      v.net = !m.total ? i18n::tr(L"Мод: из этого лаунчера", L"Using built-in mod") : m.stage == 0 ? i18n::tr(L"GitHub: идёт загрузка", L"Downloading from GitHub") : i18n::tr(L"GitHub: файл получен", L"Downloaded from GitHub");
+      if (m.pending == Pending::Uninstall) v.net = i18n::tr(L"Мод убирается из папки игры", L"Removing the mod from the game folder");
       break;
     case Screen::Ready:
       v.offer = true;
       if (m.unchecked) {
         v.arrow = true;
-        v.latest_note = L"не проверялось";
+        v.latest_note = i18n::tr(L"не проверялось", L"not checked");
         v.latest_border = EDGE;
         v.compat = 5;
-        v.compat_text = L"Проверка при запуске выключена в настройках.";
-        v.net = L"GitHub: не проверялось";
+        v.compat_text = i18n::tr(L"Проверка при запуске выключена в настройках.", L"Automatic update checks are off in Settings.");
+        v.net = i18n::tr(L"GitHub: не проверялось", L"GitHub not checked");
         v.net_state = 1;
       } else {
         v.equal = true;
         v.compat = 2;
-        v.compat_text = L"У вас последняя версия. Новее на GitHub нет.";
+        v.compat_text = i18n::tr(L"У вас последняя версия. Новее на GitHub нет.", L"You have the latest version.");
         v.net = checked;
       }
-      v.primary = m.launching ? L"ИГРА ЗАПУСКАЕТСЯ" : L"ИГРАТЬ";
+      v.primary = m.launching ? i18n::tr(L"ИГРА ЗАПУСКАЕТСЯ", L"STARTING GAME") : i18n::tr(L"ИГРАТЬ", L"PLAY");
       v.icon = 2;
-      v.secondary = m.rechecking ? L"ПРОВЕРЯЮ GITHUB" : L"ПРОВЕРИТЬ ОБНОВЛЕНИЯ";
-      v.hint = L"Игра по сети — пункт СЕТЕВАЯ ИГРА в главном меню игры.";
+      v.secondary = m.rechecking ? i18n::tr(L"ПРОВЕРЯЮ GITHUB", L"CHECKING GITHUB") : i18n::tr(L"ПРОВЕРИТЬ ОБНОВЛЕНИЯ", L"CHECK FOR UPDATES");
+      v.hint = i18n::tr(L"Игра по сети — пункт СЕТЕВАЯ ИГРА в главном меню игры.", L"Select NETWORK GAME in the main menu to play online.");
       installed_news(m, v);
       v.copy = m.rel.known;
       if (m.rechecking) {
-        v.net = L"GitHub: проверяю";
+        v.net = i18n::tr(L"GitHub: проверяю", L"Checking GitHub");
         v.net_state = 1;
       }
       break;
@@ -289,66 +294,66 @@ Vals vals(const Model& m) {
       v.latest_border = EDGE;
       v.compat = 4;
       if (m.assets_blocked) {
-        v.latest_note = L"файл недоступен";
-        v.compat_text = L"GitHub отвечает, но файлы релиза не отдаёт. Включите прокси в настройках.";
+        v.latest_note = i18n::tr(L"файл недоступен", L"file unavailable");
+        v.compat_text = i18n::tr(L"GitHub отвечает, но файлы релиза не отдаёт. Включите прокси в настройках.", L"GitHub is online, but downloads failed. Try a proxy in Settings.");
       } else {
-        v.compat_text = L"GitHub не отвечает. Какая версия последняя — неизвестно.";
+        v.compat_text = i18n::tr(L"GitHub не отвечает. Какая версия последняя — неизвестно.", L"GitHub is unavailable. Could not check the latest version.");
       }
       v.primary = play_on;
       v.icon = 2;
-      v.secondary = L"ПОВТОРИТЬ ПРОВЕРКУ";
-      v.hint = L"Проверка обновлений игре не нужна: мод работает как раньше.";
-      v.tab = L"НЕТ СВЯЗИ";
-      v.meta = m.assets_blocked ? L"файлы GitHub не скачиваются" : L"github.com не отвечает";
-      v.title = L"Что можно сделать";
-      v.items = {L"Повторить позже: лаунчер проверяет обновления при каждом запуске.",
-                 L"Включить прокси в настройках — автоматически или свой.",
-                 L"Скачать новый лаунчер в браузере: мод уже внутри него."};
-      v.link = L"Страница релиза в браузере";
+      v.secondary = i18n::tr(L"ПОВТОРИТЬ ПРОВЕРКУ", L"TRY AGAIN");
+      v.hint = i18n::tr(L"Проверка обновлений игре не нужна: мод работает как раньше.", L"You can still play without checking for updates.");
+      v.tab = i18n::tr(L"НЕТ СВЯЗИ", L"OFFLINE");
+      v.meta = m.assets_blocked ? i18n::tr(L"файлы GitHub не скачиваются", L"GitHub download failed") : i18n::tr(L"github.com не отвечает", L"github.com unavailable");
+      v.title = i18n::tr(L"Что можно сделать", L"What you can do");
+      v.items = {i18n::tr(L"Повторить позже: лаунчер проверяет обновления при каждом запуске.", L"Try again later. Updates are checked on startup."),
+                 i18n::tr(L"Включить прокси в настройках — автоматически или свой.", L"Choose Auto or Custom proxy in Settings."),
+                 i18n::tr(L"Скачать новый лаунчер в браузере: мод уже внутри него.", L"Download the new launcher in a browser. It includes the mod.")};
+      v.link = i18n::tr(L"Страница релиза в браузере", L"Open release page in browser");
       v.link_url = std::wstring(kRepoUrl) + L"/releases/latest";
-      v.net = m.assets_blocked ? L"GitHub: файлы не скачиваются" : L"GitHub: нет ответа";
+      v.net = m.assets_blocked ? i18n::tr(L"GitHub: файлы не скачиваются", L"GitHub download unavailable") : i18n::tr(L"GitHub: нет ответа", L"GitHub unavailable");
       v.net_state = 2;
       break;
     case Screen::NoGame:
       v.notice = true;
-      v.notice_title = L"Игра не найдена";
-      v.notice_text = L"Лаунчер не нашёл игру на этом компьютере. Укажите папку, где лежит TMNT2.exe.";
-      v.primary = L"ВЫБРАТЬ ПАПКУ ИГРЫ";
+      v.notice_title = i18n::tr(L"Игра не найдена", L"Game not found");
+      v.notice_text = i18n::tr(L"Лаунчер не нашёл игру на этом компьютере. Укажите папку, где лежит TMNT2.exe.", L"Select the folder containing TMNT2.exe.");
+      v.primary = i18n::tr(L"ВЫБРАТЬ ПАПКУ ИГРЫ", L"CHOOSE GAME FOLDER");
       v.icon = 3;
-      v.hint = L"Нужна своя копия игры: файлы игры в мод не входят.";
-      v.tab = L"ТРИ ШАГА";
-      v.meta = L"первый запуск";
-      v.title = L"Как это работает";
-      v.items = {L"Укажите папку игры.", L"Лаунчер поставит мод: он уже внутри. Если на GitHub есть новее — скачает.",
-                 L"Запустите игру: в главном меню появится СЕТЕВАЯ ИГРА."};
-      v.link = L"Инструкция на GitHub";
+      v.hint = i18n::tr(L"Нужна своя копия игры: файлы игры в мод не входят.", L"You need your own copy of the game.");
+      v.tab = i18n::tr(L"ТРИ ШАГА", L"THREE STEPS");
+      v.meta = i18n::tr(L"первый запуск", L"first launch");
+      v.title = i18n::tr(L"Как это работает", L"Getting started");
+      v.items = {i18n::tr(L"Укажите папку игры.", L"Select the game folder."), i18n::tr(L"Лаунчер поставит мод: он уже внутри. Если на GitHub есть новее — скачает.", L"Install the built-in mod or download a newer one if available."),
+                 i18n::tr(L"Запустите игру: в главном меню появится СЕТЕВАЯ ИГРА.", L"Start the game and select NETWORK GAME in the main menu.")};
+      v.link = i18n::tr(L"Инструкция на GitHub", L"Instructions on GitHub");
       v.link_url = kRepoUrl;
       github();
-      if (m.rel.known && !m.rechecking) v.net = L"GitHub: последняя версия " + m.rel.version;
+      if (m.rel.known && !m.rechecking) v.net = i18n::tr(L"GitHub: последняя версия ", L"Latest version on GitHub: ") + m.rel.version;
       break;
     case Screen::Running:
       v.notice = true;
-      v.notice_title = L"Игра сейчас открыта";
+      v.notice_title = i18n::tr(L"Игра сейчас открыта", L"Game is running");
       if (m.pending == Pending::Uninstall) {
-        v.notice_text = L"Пока игра открыта, мод из её папки не убрать. Закройте игру — удаление начнётся само.";
-        v.primary = L"ЗАКРЫТЬ ИГРУ И УДАЛИТЬ МОД";
-        v.net = L"Мод ждёт, пока игра закроется";
+        v.notice_text = i18n::tr(L"Пока игра открыта, мод из её папки не убрать. Закройте игру — удаление начнётся само.", L"Close the game to automatically remove the mod.");
+        v.primary = i18n::tr(L"ЗАКРЫТЬ ИГРУ И УДАЛИТЬ МОД", L"CLOSE GAME AND REMOVE MOD");
+        v.net = i18n::tr(L"Мод ждёт, пока игра закроется", L"Waiting for the game to close");
         v.net_state = 1;
       } else {
-        v.notice_text = L"Версия " + t.version + (m.total ? L" скачана и проверена" : L" готова к установке") +
-                        L". Закройте игру — установка начнётся сама.";
-        v.primary = L"ЗАКРЫТЬ ИГРУ И ОБНОВИТЬ";
+        v.notice_text = i18n::tr(L"Версия ", L"Version ") + t.version + (m.total ? i18n::tr(L" скачана и проверена", L" downloaded and verified") : i18n::tr(L" готова к установке", L" ready to install")) +
+                        i18n::tr(L". Закройте игру — установка начнётся сама.", L". Close the game to install automatically.");
+        v.primary = i18n::tr(L"ЗАКРЫТЬ ИГРУ И ОБНОВИТЬ", L"CLOSE GAME AND UPDATE");
         v.icon = 1;
-        v.net = m.total ? L"GitHub: " + t.version + L" скачана и проверена" : L"Мод " + t.version + L" ждёт, пока игра закроется";
+        v.net = m.total ? L"GitHub: " + t.version + i18n::tr(L" скачана и проверена", L" downloaded and verified") : i18n::tr(L"Мод ", L"Mod ") + t.version + i18n::tr(L" ждёт, пока игра закроется", L" is waiting for the game to close");
       }
-      v.secondary = L"ПОЗЖЕ";
-      v.hint = L"В сетевой игре остальные останутся без вас: сначала предупредите команду.";
-      v.tab = L"ПОЧЕМУ ТАК";
-      v.meta = L"TMNT2.exe открыт";
-      v.title = L"Мод занят игрой";
-      v.items = {L"Пока игра открыта, файлы мода в её папке нельзя заменить.",
-                 L"Скачивать заново не придётся: осталась только установка.", L"Настройки, клавиши и сохранения останутся."};
-      v.link = L"Все изменения на GitHub";
+      v.secondary = i18n::tr(L"ПОЗЖЕ", L"LATER");
+      v.hint = i18n::tr(L"В сетевой игре остальные останутся без вас: сначала предупредите команду.", L"Tell your teammates before leaving an online game.");
+      v.tab = i18n::tr(L"ПОЧЕМУ ТАК", L"WHY WAIT?");
+      v.meta = i18n::tr(L"TMNT2.exe открыт", L"TMNT2.exe running");
+      v.title = i18n::tr(L"Мод занят игрой", L"Mod files in use");
+      v.items = {i18n::tr(L"Пока игра открыта, файлы мода в её папке нельзя заменить.", L"The mod files can only be replaced when the game is closed."),
+                 i18n::tr(L"Скачивать заново не придётся: осталась только установка.", L"The download is complete. Only installation remains."), i18n::tr(L"Настройки, клавиши и сохранения останутся.", L"Your settings, key bindings and saves will stay in place.")};
+      v.link = i18n::tr(L"Все изменения на GitHub", L"Full changelog on GitHub");
       v.link_url = std::wstring(kRepoUrl) + L"/releases";
       break;
     case Screen::Problem:
@@ -358,10 +363,10 @@ Vals vals(const Model& m) {
       v.notice_text = m.problem_text;
       v.primary = m.problem_primary;
       v.secondary = m.problem_secondary;
-      v.hint = L"Игра и её файлы не тронуты: мод либо стоит прежний, либо не стоит вовсе.";
-      if (t.known) news(t, v, L"ЧТО НОВОГО");
+      v.hint = i18n::tr(L"Игра и её файлы не тронуты: мод либо стоит прежний, либо не стоит вовсе.", L"Game files are unchanged. Any previous mod installation is still in place.");
+      if (t.known) news(t, v, i18n::tr(L"ЧТО НОВОГО", L"WHAT'S NEW"));
       else how_it_works(v);
-      v.net = L"Не получилось";
+      v.net = i18n::tr(L"Не получилось", L"Something went wrong");
       v.net_state = 2;
       break;
   }
@@ -370,7 +375,7 @@ Vals vals(const Model& m) {
     v.net_state = m.net_state;
   }
   if (m.has_game && !m.exe_ok && (s == Screen::Update || s == Screen::Install || s == Screen::Ready || s == Screen::Checking))
-    v.hint = L"TMNT2.exe в этой папке другого издания: мод работает только с exe американского издания 2004 года.";
+    v.hint = i18n::tr(L"TMNT2.exe в этой папке другого издания: мод работает только с exe американского издания 2004 года.", L"Unsupported TMNT2.exe. The mod only works with a verified build. See the installation guide.");
   return v;
 }
 
@@ -471,7 +476,10 @@ void header(Ctx& x) {
   Font name = D(15, 0.04f);
   c.text_mid(L"TMNT2NET", name, tx, 23, PAPER);
   tx += c.measure(L"TMNT2NET", name).width + 10;
-  c.text_mid(L"ЛАУНЧЕР", T(11, 600, 0.16f), tx, 23, MUTED);
+  c.text_mid(i18n::tr(L"ЛАУНЧЕР", L"LAUNCHER"), T(11, 600, 0.16f), tx, 23, MUTED);
+  if (x.m.hover == H_Language) c.fill(776, 1, 48, 44, PAPER, x.m.pressed == H_Language ? 0.16f : 0.09f);
+  c.text_mid(i18n::tr(L"EN", L"RU"), T(14, 700), 790, 23, TEXT2);
+  hit(x, H_Language, 776, 1, 48, 44);
   header_button(x, H_Settings, 824, kSliders, x.m.screen == Screen::Settings ? x.accent : TEXT2);
   header_button(x, H_Min, 868, kMin, TEXT2);
   header_button(x, H_Close, 912, kClose, TEXT2, true);
@@ -493,13 +501,13 @@ void footer(Ctx& x, const Vals& v) {
   stripes(c, sx, cy, 16, 6, 3);
   float right = sx;  // where the small print begins
   if (m.swapped) {
-    const wchar_t* s = L"Новый лаунчер откроется при следующем запуске";
+    const wchar_t* s = i18n::tr(L"Новый лаунчер откроется при следующем запуске", L"The new launcher will open next time");
     right = sx - 14 - c.measure(s, f).width;
     c.text_mid(s, f, right, cy, MUTED);
   } else if (m.rel.full && !from_github(m) && !m.rel.launcher_version.empty() && m.screen != Screen::Downloading &&
              core::compare_versions(m.rel.launcher_version, kLauncherVersion) > 0) {
     // (a newer launcher with the same mod; with a newer mod it comes along with the update)
-    std::wstring s = L"Вышел лаунчер " + m.rel.launcher_version + L" — обновить";
+    std::wstring s = i18n::tr(L"Вышел лаунчер ", L"Launcher ") + m.rel.launcher_version + i18n::tr(L" — обновить", L" available · update");
     TextOpt u;
     u.underline = true;
     float w = c.measure(s, f).width;
@@ -507,7 +515,7 @@ void footer(Ctx& x, const Vals& v) {
     c.text_mid(s, f, right, cy, m.hover == H_NewLauncher ? PAPER : x.accent, u);
     hit(x, H_NewLauncher, right, top + 6, w, 34);
   } else {
-    const wchar_t* s = L"Неофициальный фанатский мод · MIT";
+    const wchar_t* s = i18n::tr(L"Неофициальный фанатский мод · MIT", L"Unofficial fan mod · MIT");
     right = sx - 14 - c.measure(s, f).width;
     c.text_mid(s, f, right, cy, MUTED);
   }
@@ -604,8 +612,8 @@ void downloading(Ctx& x, float top) {
   const Model& m = x.m;
   const float left = 40, right = 580;
   // the three steps
-  const wchar_t* labels[3] = {L"Загрузка", L"Проверка", m.pending == Pending::Uninstall ? L"Удаление"
-                                                        : m.pending == Pending::Launcher ? L"Перезапуск" : L"Установка"};
+  const wchar_t* labels[3] = {i18n::tr(L"Загрузка", L"Downloading"), i18n::tr(L"Проверка", L"Verifying"), m.pending == Pending::Uninstall ? i18n::tr(L"Удаление", L"Removing")
+                                                        : m.pending == Pending::Launcher ? i18n::tr(L"Перезапуск", L"Restarting") : i18n::tr(L"Установка", L"Installing")};
   float sx = left;
   Font lab = T(12, 600);
   for (int i = 0; i < 3; ++i) {
@@ -635,12 +643,12 @@ void downloading(Ctx& x, float top) {
   c.pop();
   std::wstring stage;
   if (m.stage == 0)
-    stage = m.total ? megabytes(m.got) + L" из " + megabytes(m.total) + L" МБ" : std::wstring(L"мод уже в лаунчере");
+    stage = m.total ? megabytes(m.got) + i18n::tr(L" из ", L" of ") + megabytes(m.total) + i18n::tr(L" МБ", L" MB") : std::wstring(i18n::tr(L"мод уже в лаунчере", L"mod included in the launcher"));
   else if (m.stage == 1)
-    stage = m.total ? L"сверяю SHA-256" : L"проверяю, что внутри";
+    stage = m.total ? i18n::tr(L"сверяю SHA-256", L"verifying SHA-256") : i18n::tr(L"проверяю, что внутри", L"checking package");
   else
-    stage = m.pending == Pending::Uninstall ? L"убираю файлы мода из папки игры"
-            : m.pending == Pending::Launcher ? L"меняю файл лаунчера" : L"ставлю файлы в папку игры";
+    stage = m.pending == Pending::Uninstall ? i18n::tr(L"убираю файлы мода из папки игры", L"removing mod files")
+            : m.pending == Pending::Launcher ? i18n::tr(L"меняю файл лаунчера", L"replacing the launcher") : i18n::tr(L"ставлю файлы в папку игры", L"installing in the game folder");
   Font sf = Mo(13, 500);
   c.text(stage, sf, right - c.measure(stage, sf).width, y + 40 - c.line_h(sf), TEXT2);
   // the canister of mutagen
@@ -673,22 +681,22 @@ void downloading(Ctx& x, float top) {
   // where from, and the way out
   y += 2 + 46 + 8 + 14;
   Font cf = T(13, 700, 0.06f);
-  float cw = 2 + 18 + c.measure(L"ОТМЕНА", cf).width + 18 + 2;
+  float cw = 2 + 18 + c.measure(i18n::tr(L"ОТМЕНА", L"CANCEL"), cf).width + 18 + 2;
   TextOpt url;
   url.ellipsis = true;
   url.max_w = right - left - 16 - cw;
-  c.text_mid(m.total ? std::wstring(kRepoText) + L"/releases/latest" : std::wstring(L"tmnt2net-launcher.exe: мод внутри"), Mo(12, 500),
+  c.text_mid(m.total ? std::wstring(kRepoText) + L"/releases/latest" : std::wstring(i18n::tr(L"tmnt2net-launcher.exe: мод внутри", L"tmnt2net-launcher.exe includes the mod")), Mo(12, 500),
              left, y + 22, MUTED, url);
-  ghost_button(x, H_Cancel, L"ОТМЕНА", right - cw, y, 44, 18, false);
+  ghost_button(x, H_Cancel, i18n::tr(L"ОТМЕНА", L"CANCEL"), right - cw, y, 44, 18, false);
   y += 44 + 14;
   TextOpt note;
   note.wrap = true;
   note.max_w = right - left;
   note.line_h = 12 * 1.45f;
-  c.text(m.pending == Pending::Uninstall ? std::wstring(L"Файлы игры, её сохранения и настройки остаются на месте.")
-         : m.pending == Pending::Launcher ? L"На GitHub вышла версия лаунчера " + m.rel.launcher_version +
-                                                L": лаунчер обновляет себя и перезапустится сам. Мод в папке игры при этом не меняется."
-                                          : std::wstring(L"Перед установкой лаунчер попросит закрыть игру. Настройки и сохранения остаются."),
+  c.text(m.pending == Pending::Uninstall ? std::wstring(i18n::tr(L"Файлы игры, её сохранения и настройки остаются на месте.", L"Your game, saves and settings stay in place."))
+         : m.pending == Pending::Launcher ? i18n::tr(L"На GitHub вышла версия лаунчера ", L"Launcher version ") + m.rel.launcher_version +
+                                                i18n::tr(L": лаунчер обновляет себя и перезапустится сам. Мод в папке игры при этом не меняется.", L" is available. The launcher will update and restart. Your installed mod will stay in place.")
+                                          : std::wstring(i18n::tr(L"Перед установкой лаунчер попросит закрыть игру. Настройки и сохранения остаются.", L"Close the game when prompted. Your settings and saves will stay in place.")),
          T(12), left, y, MUTED, note);
 }
 
@@ -760,7 +768,7 @@ void paper(Ctx& x, const Vals& v) {
   if (v.copy) {
     y += 28;
     const bool copied = m.copied_until != 0;
-    const wchar_t* label = copied ? L"Ссылка скопирована" : L"Скопировать ссылку для друзей";
+    const wchar_t* label = copied ? i18n::tr(L"Ссылка скопирована", L"Link copied") : i18n::tr(L"Скопировать ссылку для друзей", L"Copy link for friends");
     const float cw = c.measure(label, link_f).width;
     hover = m.hover == H_Copy;
     c.text_mid(label, link_f, tx, y + 14, hover ? VIOLET : PINK, under);
@@ -800,7 +808,7 @@ void hero(Ctx& x, const Vals& v) {
   Font eyebrow = T(12, 600, 0.14f);
   float eh = c.line_h(eyebrow);
   stripes(c, left, y + eh / 2, 14, 6, 4);
-  c.text(L"СЕТЕВОЙ КООП · ДО 4 ИГРОКОВ", eyebrow, left + 4 * 14 + 3 * 4 + 10, y, MUTED);
+  c.text(i18n::tr(L"СЕТЕВОЙ КООП · ДО 4 ИГРОКОВ", L"ONLINE CO-OP · UP TO 4 PLAYERS"), eyebrow, left + 4 * 14 + 3 * 4 + 10, y, MUTED);
   y += eh + 14;
   // the title
   TextOpt l1, l2;
@@ -820,17 +828,17 @@ void hero(Ctx& x, const Vals& v) {
     if (v.offer) {
       const float bw = (width - 28 - 24) / 2;
       float bh = 2 + 10 + c.line_h(T(11, 600)) + 4 + 26 * 1.1f + 4 + c.line_h(T(12)) + 12 + 2;
-      version_box(x, left, y, bw, bh, L"УСТАНОВЛЕНО", v.installed, v.installed_note, LINE);
+      version_box(x, left, y, bw, bh, i18n::tr(L"УСТАНОВЛЕНО", L"INSTALLED"), v.installed, v.installed_note, LINE);
       if (v.arrow) c.icon(kArrow, left + bw + 12, y + bh / 2 - 14, 28, x.accent, 2.6f);
       if (v.equal) c.icon(kEqual, left + bw + 12, y + bh / 2 - 14, 28, GREEN, 2.6f);
       float rx = left + bw + 12 + 28 + 12;
       version_box(x, rx, y, bw, bh, v.latest_label.c_str(), v.latest, v.latest_note, v.latest_border);
       if (v.has_new) {
         Font bf = T(10, 700, 0.12f);
-        float tw = c.measure(L"НОВАЯ", bf).width, bh2 = 2 + 2 + c.line_h(bf) + 2 + 2;
+        float tw = c.measure(i18n::tr(L"НОВАЯ", L"NEW"), bf).width, bh2 = 2 + 2 + c.line_h(bf) + 2 + 2;
         float bx = rx + bw - 2 - 10 - (tw + 16 + 4);
         c.box(bx, y - 9, tw + 16 + 4, bh2, x.accent, 2, BLACK);
-        c.text(L"НОВАЯ", bf, bx + 2 + 8, y - 9 + 2 + 2, PINK);
+        c.text(i18n::tr(L"НОВАЯ", L"NEW"), bf, bx + 2 + 8, y - 9 + 2 + 2, PINK);
       }
       y += bh + 12;
       if (v.compat) {
@@ -870,10 +878,10 @@ void hero(Ctx& x, const Vals& v) {
   c.icon(kFolder, left, cy - 9, 18, MUTED, 2.2f);
   Font lab = T(11, 600, 0.12f);
   float px = left + 18 + 10;
-  c.text_mid(L"ПАПКА ИГРЫ", lab, px, cy, MUTED);
-  px += c.measure(L"ПАПКА ИГРЫ", lab).width + 10;
+  c.text_mid(i18n::tr(L"ПАПКА ИГРЫ", L"GAME FOLDER"), lab, px, cy, MUTED);
+  px += c.measure(i18n::tr(L"ПАПКА ИГРЫ", L"GAME FOLDER"), lab).width + 10;
   Font cf = T(13, 600);
-  float cw = c.measure(L"Изменить", cf).width + 16;
+  float cw = c.measure(i18n::tr(L"Изменить", L"Change"), cf).width + 16;
   TextOpt path;
   path.ellipsis = true;
   path.max_w = right - px - 10 - cw;
@@ -884,7 +892,7 @@ void hero(Ctx& x, const Vals& v) {
   px += pwid + 10;
   TextOpt under;
   under.underline = true;
-  c.text_mid(L"Изменить", cf, px + 8, cy, m.hover == H_Folder ? PAPER : TEXT2, under);
+  c.text_mid(i18n::tr(L"Изменить", L"Change"), cf, px + 8, cy, m.hover == H_Folder ? PAPER : TEXT2, under);
   hit(x, H_Folder, px, cy - 22, cw, 44);
 
   paper(x, v);
@@ -932,22 +940,22 @@ void settings_head(Ctx& x, float left, float top) {
   Canvas& c = x.c;
   const Model& m = x.m;
   Font bf = T(13, 700);
-  float bw = 2 + 10 + 18 + 8 + c.measure(L"Назад", bf).width + 14 + 2;
+  float bw = 2 + 10 + 18 + 8 + c.measure(i18n::tr(L"Назад", L"Back"), bf).width + 14 + 2;
   bool hover = m.hover == H_Back;
   c.box(left, top, bw, 44, PANEL, 2, hover ? PAPER : EDGE);
   c.icon(kBack, left + 12, top + 13, 18, PAPER, 2.4f);
-  c.text_mid(L"Назад", bf, left + 12 + 18 + 8, top + 22, PAPER);
+  c.text_mid(i18n::tr(L"Назад", L"Back"), bf, left + 12 + 18 + 8, top + 22, PAPER);
   hit(x, H_Back, left, top, bw, 44);
   TextOpt tl;
   tl.line_h = 30;
   Font tf = D(30);
-  float tw = c.measure(L"НАСТРОЙКИ", tf, tl).width, tx = left + bw + 18;
+  float tw = c.measure(i18n::tr(L"НАСТРОЙКИ", L"SETTINGS"), tf, tl).width, tx = left + bw + 18;
   c.push(Matrix::Skew(-7, 0, D2D1::Point2F(tx + tw / 2, top + 22)));
-  c.text(L"НАСТРОЙКИ", tf, tx + 3, top + 7 + 3, VIOLET, tl);
-  c.text(L"НАСТРОЙКИ", tf, tx, top + 7, PAPER, tl);
+  c.text(i18n::tr(L"НАСТРОЙКИ", L"SETTINGS"), tf, tx + 3, top + 7 + 3, VIOLET, tl);
+  c.text(i18n::tr(L"НАСТРОЙКИ", L"SETTINGS"), tf, tx, top + 7, PAPER, tl);
   c.pop();
 
-  const wchar_t* names[4] = {L"ЛАУНЧЕР", L"ГРАФИКА", L"ЗВУК", L"УПРАВЛЕНИЕ"};
+  const wchar_t* names[4] = {i18n::tr(L"ЛАУНЧЕР", L"LAUNCHER"), i18n::tr(L"ГРАФИКА", L"GRAPHICS"), i18n::tr(L"ЗВУК", L"AUDIO"), i18n::tr(L"УПРАВЛЕНИЕ", L"CONTROLS")};
   Font nf = D(12, 0.06f);
   float widths[4], total = 3 * 10;
   for (int i = 0; i < 4; ++i) {
@@ -990,20 +998,20 @@ void page_launcher(Ctx& x, float left, float top) {
   float y1 = top + 44 + 16, y2 = y1 + row1 + 16;
 
   // updates
-  Section s = section_begin(x, x1, y1, col_w, row1, L"ОБНОВЛЕНИЯ");
+  Section s = section_begin(x, x1, y1, col_w, row1, i18n::tr(L"ОБНОВЛЕНИЯ", L"UPDATES"));
   float y = s.cy + 2 + 6;
-  toggle_row(x, H_Toggle1, L"Проверять при запуске", m.set.auto_check, s.cx, y, cw);
+  toggle_row(x, H_Toggle1, i18n::tr(L"Проверять при запуске", L"Check on startup"), m.set.auto_check, s.cx, y, cw);
   y += 44 + 6;
-  toggle_row(x, H_Toggle4, L"Обновлять лаунчер при запуске", m.set.auto_self, s.cx, y, cw);
+  toggle_row(x, H_Toggle4, i18n::tr(L"Обновлять лаунчер при запуске", L"Update launcher on startup"), m.set.auto_self, s.cx, y, cw);
   y += 44 + 6;
-  toggle_row(x, H_Toggle2, L"Ставить обновления мода без вопроса", m.set.auto_install, s.cx, y, cw);
+  toggle_row(x, H_Toggle2, i18n::tr(L"Ставить обновления мода без вопроса", L"Install mod updates automatically"), m.set.auto_install, s.cx, y, cw);
 
   // the network
-  s = section_begin(x, x2, y1, col_w, row1, L"СЕТЬ");
+  s = section_begin(x, x2, y1, col_w, row1, i18n::tr(L"СЕТЬ", L"NETWORK"));
   y = s.cy + 8;
-  c.text(L"Прокси для GitHub — если он не открывается напрямую", tiny, s.cx, y, MUTED);
+  c.text(i18n::tr(L"Прокси для GitHub — если он не открывается напрямую", L"Proxy for GitHub if a direct connection fails"), tiny, s.cx, y, MUTED);
   y += sm + 8;
-  const wchar_t* modes[3] = {L"Авто", L"Нет", L"Свой"};
+  const wchar_t* modes[3] = {i18n::tr(L"Авто", L"Auto"), i18n::tr(L"Нет", L"Off"), i18n::tr(L"Свой", L"Custom")};
   const float seg = (cw - 16) / 3;
   for (int i = 0; i < 3; ++i) {
     bool on = m.set.proxy == i;
@@ -1011,15 +1019,15 @@ void page_launcher(Ctx& x, float left, float top) {
                  on ? GREEN : PANEL);
   }
   y += 44 + 8;
-  c.text(m.set.proxy == 0 ? L"Авто: как в Windows, а если не выходит — VPN-клиент на этом ПК"
-                          : m.set.proxy == 1 ? L"Нет: только напрямую" : L"Адрес своего прокси (HTTP)",
+  c.text(m.set.proxy == 0 ? i18n::tr(L"Авто: как в Windows, а если не выходит — VPN-клиент на этом ПК", L"Auto uses Windows settings, then a local VPN client")
+                          : m.set.proxy == 1 ? i18n::tr(L"Нет: только напрямую", L"Off uses a direct connection") : i18n::tr(L"Адрес своего прокси (HTTP)", L"Custom HTTP proxy address"),
          tiny, s.cx, y, MUTED);
   y += sm + 8;
   bool own = m.set.proxy == 2;
   c.box(s.cx, y, cw, 40, 0x0C0A18, 2, m.proxy_focus ? PAPER : m.hover == H_ProxyField ? TEXT2 : EDGE);
   Font pf = Mo(13, 500);
   if (m.set.proxy_addr.empty() && !m.proxy_focus) {
-    c.text_mid(L"адрес:порт", pf, s.cx + 2 + 12, y + 20, MUTED, {}, 0.7f);
+    c.text_mid(i18n::tr(L"адрес:порт", L"address:port"), pf, s.cx + 2 + 12, y + 20, MUTED, {}, 0.7f);
   } else {
     TextOpt clip;
     clip.max_w = cw - 28;
@@ -1033,39 +1041,39 @@ void page_launcher(Ctx& x, float left, float top) {
   hit(x, H_ProxyField, s.cx, y, cw, 40);
 
   // the game and the mod
-  s = section_begin(x, x1, y2, col_w, row2, L"ИГРА И МОД");
+  s = section_begin(x, x1, y2, col_w, row2, i18n::tr(L"ИГРА И МОД", L"GAME AND MOD"));
   y = s.cy + 8;
   c.icon(kFolder, s.cx, y + 13, 18, MUTED, 2.2f);
   Font cf = T(13, 600);
-  float chw = c.measure(L"Изменить", cf).width + 8;
+  float chw = c.measure(i18n::tr(L"Изменить", L"Change"), cf).width + 8;
   TextOpt path;
   path.ellipsis = true;
   path.max_w = cw - 28 - 10 - chw;
-  c.text_mid(m.has_game ? m.set.game_dir : L"(папка не выбрана)", Mo(12, 500), s.cx + 28, y + 22, PAPER, path);
+  c.text_mid(m.has_game ? m.set.game_dir : i18n::tr(L"(папка не выбрана)", L"(no folder selected)"), Mo(12, 500), s.cx + 28, y + 22, PAPER, path);
   TextOpt under;
   under.underline = true;
-  c.text_mid(L"Изменить", cf, s.cx + cw - chw + 4, y + 22, m.hover == H_FolderSettings ? PAPER : TEXT2, under);
+  c.text_mid(i18n::tr(L"Изменить", L"Change"), cf, s.cx + cw - chw + 4, y + 22, m.hover == H_FolderSettings ? PAPER : TEXT2, under);
   hit(x, H_FolderSettings, s.cx + cw - chw, y, chw, 44);
   y += 44 + 8;
   const float half = (cw - 8) / 2;
-  ghost_button(x, H_OpenLog, L"Открыть журнал", s.cx, y, 44, 0, false, half);
-  ghost_button(x, H_DesyncLogs, L"Журналы рассинхрона", s.cx + half + 8, y, 44, 0, false, half);
+  ghost_button(x, H_OpenLog, i18n::tr(L"Открыть журнал", L"Open log"), s.cx, y, 44, 0, false, half);
+  ghost_button(x, H_DesyncLogs, i18n::tr(L"Журналы рассинхрона", L"Desync logs"), s.cx + half + 8, y, 44, 0, false, half);
   y += 44 + 8;
-  ghost_button(x, H_Reinstall, L"Переустановить мод", s.cx, y, 44, 0, false, half);
+  ghost_button(x, H_Reinstall, i18n::tr(L"Переустановить мод", L"Reinstall mod"), s.cx, y, 44, 0, false, half);
   if (m.confirm_uninstall)
-    ghost_button(x, H_Uninstall, L"Точно удалить?", s.cx + half + 8, y, 44, 0, false, half, PAPER, RED_TEXT, RED_EDGE);
+    ghost_button(x, H_Uninstall, i18n::tr(L"Точно удалить?", L"Confirm removal?"), s.cx + half + 8, y, 44, 0, false, half, PAPER, RED_TEXT, RED_EDGE);
   else
-    ghost_button(x, H_Uninstall, L"Удалить мод", s.cx + half + 8, y, 44, 0, false, half, RED_TEXT, RED_EDGE);
+    ghost_button(x, H_Uninstall, i18n::tr(L"Удалить мод", L"Remove mod"), s.cx + half + 8, y, 44, 0, false, half, RED_TEXT, RED_EDGE);
 
   // the launcher itself
-  s = section_begin(x, x2, y2, col_w, row2, L"ЛАУНЧЕР");
+  s = section_begin(x, x2, y2, col_w, row2, i18n::tr(L"ЛАУНЧЕР", L"LAUNCHER"));
   y = s.cy + 8;
-  c.text(L"Цвет повязки — цвет акцентов лаунчера", tiny, s.cx, y, MUTED);
+  c.text(i18n::tr(L"Цвет повязки — цвет акцентов лаунчера", L"Bandana color sets the launcher accent"), tiny, s.cx, y, MUTED);
   y += sm + 8;
   const char* weapons[4] = {kKatana, kSai, kBo, kNunchaku};
   for (int i = 0; i < 4; ++i) swatch(x, i, s.cx + 8 + i * (44 + 18), y + 6, weapons[i]);
   y += 56 + 8;
-  toggle_row(x, H_Toggle3, L"Закрывать лаунчер, когда игра запущена", m.set.close_on_play, s.cx, y, cw);
+  toggle_row(x, H_Toggle3, i18n::tr(L"Закрывать лаунчер, когда игра запущена", L"Close launcher when the game starts"), m.set.close_on_play, s.cx, y, cw);
 }
 
 // --- the game's settings: ГРАФИКА, ЗВУК, УПРАВЛЕНИЕ --------------------------------------------------
@@ -1161,7 +1169,7 @@ void page_foot(Ctx& x, float left, const std::wstring& note, uint32_t rgb, bool 
   Canvas& c = x.c;
   const float y = kH - 44 - 5 - 44;
   Font bf = T(13, 700);
-  const float bw = 2 + 16 + c.measure(L"По умолчанию", bf).width + 16 + 2, right = kW - left;
+  const float bw = 2 + 16 + c.measure(i18n::tr(L"По умолчанию", L"Reset defaults"), bf).width + 16 + 2, right = kW - left;
   TextOpt wrap;
   wrap.wrap = true;
   wrap.max_w = right - bw - 20 - (left + 18 + 10);
@@ -1173,14 +1181,16 @@ void page_foot(Ctx& x, float left, const std::wstring& note, uint32_t rgb, bool 
   c.pop();
   c.text(note, T(12), left + 18 + 10, ny, rgb, wrap);
   if (reset_on) {
-    ghost_button(x, H_Reset, L"По умолчанию", right - bw, y, 44, 16, false);
+    ghost_button(x, H_Reset, i18n::tr(L"По умолчанию", L"Reset defaults"), right - bw, y, 44, 16, false);
   } else {
     c.border(right - bw, y, bw, 44, 2, LINE);
-    c.text_mid(L"По умолчанию", bf, right - bw + 18, y + 22, DIM);
+    c.text_mid(i18n::tr(L"По умолчанию", L"Reset defaults"), bf, right - bw + 18, y + 22, DIM);
   }
 }
 
-const wchar_t kNoMod[] = L"Мод не установлен. Эти настройки появятся вместе с ним: они хранятся в tmnt2net.ini в папке игры.";
+const wchar_t* no_mod_notice() {
+  return i18n::tr(L"Мод не установлен. Эти настройки появятся вместе с ним: они хранятся в tmnt2net.ini в папке игры.", L"Install the mod first. These settings are stored in tmnt2net.ini in your game folder.");
+}
 
 // ГРАФИКА and ЗВУК: two boxes of rows.
 void page_game(Ctx& x, float left, float top, bool sound) {
@@ -1193,14 +1203,14 @@ void page_game(Ctx& x, float left, float top, bool sound) {
   };
   const wchar_t *old_levels = gset::needs_mod(gset::kMusic), *old_mode = gset::needs_mod(gset::kSoundMode);
   const Group groups[2][2] = {
-      {{L"ЭКРАН", gset::kMode, gset::kFirstPicture, L"", MUTED}, {L"КАРТИНКА", gset::kFirstPicture, gset::kFirstSound, L"", MUTED}},
-      {{L"ГРОМКОСТЬ", gset::kFirstSound, gset::kFirstGame,
-        old_levels ? std::wstring(L"Громкость из лаунчера понимает мод ") + old_levels + L" и новее: обновите мод."
-                   : std::wstring(L"Громкость и режим звука запоминает мод: сама игра хранит их только в сохранении."),
+      {{i18n::tr(L"ЭКРАН", L"DISPLAY"), gset::kMode, gset::kFirstPicture, L"", MUTED}, {i18n::tr(L"КАРТИНКА", L"PICTURE"), gset::kFirstPicture, gset::kFirstSound, L"", MUTED}},
+      {{i18n::tr(L"ГРОМКОСТЬ", L"VOLUME"), gset::kFirstSound, gset::kFirstGame,
+        old_levels ? std::wstring(i18n::tr(L"Громкость из лаунчера понимает мод ", L"Volume controls require mod ")) + old_levels + i18n::tr(L" и новее: обновите мод.", L" or later. Update the mod.")
+                   : std::wstring(i18n::tr(L"Громкость и режим звука запоминает мод: сама игра хранит их только в сохранении.", L"The mod saves your audio settings between sessions.")),
         old_levels ? WAIT : MUTED},
-       {L"ЗВУЧАНИЕ", gset::kFirstGame, gset::kRows,
-        old_mode ? std::wstring(L"Режим звука из лаунчера понимает мод ") + old_mode + L" и новее: обновите мод."
-                 : std::wstring(L"В сетевой игре игра не останавливается никогда — и в фоне тоже."),
+       {i18n::tr(L"ЗВУЧАНИЕ", L"SOUND"), gset::kFirstGame, gset::kRows,
+        old_mode ? std::wstring(i18n::tr(L"Режим звука из лаунчера понимает мод ", L"Sound mode requires mod ")) + old_mode + i18n::tr(L" и новее: обновите мод.", L" or later. Update the mod.")
+                 : std::wstring(i18n::tr(L"В сетевой игре игра не останавливается никогда — и в фоне тоже.", L"Online games keep running in the background.")),
         old_mode ? WAIT : MUTED}}};
   const Group* page = groups[sound ? 1 : 0];
   const float col_w = (kW - 2 * left - 28) / 2.0f, cw = col_w - 4 - 32;
@@ -1230,11 +1240,9 @@ void page_game(Ctx& x, float left, float top, bool sound) {
     if (!page[i].note.empty()) c.text(page[i].note, T(12), s.cx, y + 4, page[i].note_rgb, wrap);
   }
   const bool mod = gset::has_mod();
-  const wchar_t* note = !mod ? kNoMod
-                        : sound ? L"Громкость и режим звука — те же, что в игре: ОПЦИИ → ЗВУК. Заставки и игра в фоне — НАСТРОЙКИ "
-                                  L"МОДА в главном меню игры. Действует со следующего запуска игры."
-                                : L"Настройки мода из tmnt2net.ini — те же строки, что в игре: ОПЦИИ → ЭКРАН. Действуют со следующего "
-                                  L"запуска игры.";
+  const wchar_t* note = !mod ? no_mod_notice()
+                        : sound ? i18n::tr(L"Громкость и режим звука — те же, что в игре: ОПЦИИ → ЗВУК. Заставки и игра в фоне — НАСТРОЙКИ МОДА в главном меню игры. Действует со следующего запуска игры.", L"Volume and sound mode are in Options → Sound. Intros and background play are in Mod Settings. Changes take effect on the next game launch.")
+                                : i18n::tr(L"Настройки мода из tmnt2net.ini — те же строки, что в игре: ОПЦИИ → ЭКРАН. Действуют со следующего запуска игры.", L"These settings match Options → Display in the game and are stored in tmnt2net.ini. They take effect on the next game launch.");
   page_foot(x, left, note, mod ? MUTED : WAIT, mod);
 }
 
@@ -1247,18 +1255,18 @@ void page_controls(Ctx& x, float left, float top) {
   const float cell_gap = two ? 6.0f : 4.0f, grid_h = rows * 44 + (rows - 1) * cell_gap;
   const float h3 = c.line_h(D(13, 0.06f)), y1 = top + 44 + 16;
   const float box_h = 2 + 14 + h3 + 10 + 44 + 10 + 2 + 10 + grid_h + 14 + 2;
-  Section s = section_begin(x, left, y1, kW - 2 * left, box_h, L"КЛАВИАТУРА И МЫШЬ");
+  Section s = section_begin(x, left, y1, kW - 2 * left, box_h, i18n::tr(L"КЛАВИАТУРА И МЫШЬ", L"KEYBOARD AND MOUSE"));
   float y = s.cy + 10;
   const float half = (240 - 8) / 2.0f;
-  seg_button(x, H_KeysOne, L"Один игрок", s.cx, y, half, 44, !two, on);
-  seg_button(x, H_KeysTwo, L"Двое", s.cx + half + 8, y, half, 44, two, on);
+  seg_button(x, H_KeysOne, i18n::tr(L"Один игрок", L"One player"), s.cx, y, half, 44, !two, on);
+  seg_button(x, H_KeysTwo, i18n::tr(L"Двое", L"Two"), s.cx + half + 8, y, half, 44, two, on);
   if (two) {
-    const wchar_t* legend = L"левая половина клавиатуры · правая половина";
+    const wchar_t* legend = i18n::tr(L"левая половина клавиатуры · правая половина", L"left half of keyboard · right half");
     c.text_mid(legend, T(13), s.cx + s.cw - c.measure(legend, T(13)).width, y + 22, TEXT2);
   } else {
-    const wchar_t* names[3] = {L"Как в игре", L"WASD + мышь", L"Своя"};
+    const wchar_t* names[3] = {i18n::tr(L"Как в игре", L"Game default"), i18n::tr(L"WASD + мышь", L"WASD + mouse"), i18n::tr(L"Своя", L"Custom")};
     stepper(x, H_LayoutPrev, H_LayoutNext, names[gset::layout() % 3], s.cx + s.cw - 220, y, 220, 44, on);
-    c.text_mid(L"Раскладка", T(14), s.cx + s.cw - 220 - 14 - c.measure(L"Раскладка", T(14)).width, y + 22, on ? PAPER : DIM);
+    c.text_mid(i18n::tr(L"Раскладка", L"Layout"), T(14), s.cx + s.cw - 220 - 14 - c.measure(i18n::tr(L"Раскладка", L"Layout"), T(14)).width, y + 22, on ? PAPER : DIM);
   }
   y += 44 + 10;
   c.fill(s.cx, y, s.cw, 2, LINE);
@@ -1281,7 +1289,7 @@ void page_controls(Ctx& x, float left, float top) {
       c.text_mid(gset::action_label(a), T(14), cx, cy + 22, on ? PAPER : DIM);
       const float bx = cx + col_w - 128;
       c.box(bx, cy, 128, 44, waiting ? 0x241C52 : FIELD, 2, waiting ? x.accent : over ? PAPER : on ? EDGE : LINE);
-      const std::wstring text = waiting ? std::wstring(L"нажмите…") : gset::key_name(gset::key_code(a));
+      const std::wstring text = waiting ? std::wstring(i18n::tr(L"нажмите…", L"press…")) : gset::key_name(gset::key_code(a));
       TextOpt one;
       one.ellipsis = true;
       one.max_w = 128 - 16;
@@ -1291,12 +1299,10 @@ void page_controls(Ctx& x, float left, float top) {
       if (on) hit(x, H_Key + a, bx, cy, 128, 44);
     }
   }
-  const wchar_t* note = !on ? kNoMod
-                        : m.capture >= 0 ? L"Нажмите клавишу или кнопку мыши: правую, боковую — или левую по этой же ячейке. Esc — отмена."
-                        : two ? L"Двое за одной клавиатурой: у каждой половины свои постоянные клавиши. Enter и Esc остаются для меню. "
-                                L"Кнопки геймпада настраиваются в игре."
-                              : L"Клавиши — те же, что в игре: ОПЦИИ → УПРАВЛЕНИЕ. Стрелки, Enter и Esc работают всегда. По сети "
-                                L"каждый играет этими клавишами. Кнопки геймпада настраиваются в игре.";
+  const wchar_t* note = !on ? no_mod_notice()
+                        : m.capture >= 0 ? i18n::tr(L"Нажмите клавишу или кнопку мыши: правую, боковую — или левую по этой же ячейке. Esc — отмена.", L"Press a key or mouse button. For left click, click the same cell again. Esc cancels.")
+                        : two ? i18n::tr(L"Двое за одной клавиатурой: у каждой половины свои постоянные клавиши. Enter и Esc остаются для меню. Кнопки геймпада настраиваются в игре.", L"Each player uses one half of the keyboard. Enter and Esc still work in menus. Configure controllers in the game.")
+                              : i18n::tr(L"Клавиши — те же, что в игре: ОПЦИИ → УПРАВЛЕНИЕ. Стрелки, Enter и Esc работают всегда. По сети каждый играет этими клавишами. Кнопки геймпада настраиваются в игре.", L"These bindings match Options → Controls. Arrows, Enter and Esc always work. Online players use their own bindings. Configure controllers in the game.");
   page_foot(x, left, note, !on ? WAIT : m.capture >= 0 ? TEXT2 : MUTED, on);
 }
 
@@ -1338,23 +1344,28 @@ bool demo(const std::wstring& screen, Model& m) {
   m.rel.known = m.rel.full = true;
   m.rel.version = L"0.17.0";
   m.rel.protocol = 15;
-  m.rel.date = L"20 ноября 2026";
-  m.rel.title = L"Ровная игра по сети";
-  m.rel.notes = {L"Чужой высокий пинг больше не тормозит игру у всех.", L"Враги рядом с любым игроком дерутся как обычно.",
-                 L"Alt+Tab больше не останавливает сетевую игру."};
+  m.rel.date = i18n::tr(L"20 ноября 2026", L"20 November 2026");
+  m.rel.title = i18n::tr(L"Ровная игра по сети", L"Smoother online play");
+  m.rel.notes = {i18n::tr(L"Чужой высокий пинг больше не тормозит игру у всех.", L"High ping affects only the player with the slow connection."), i18n::tr(L"Враги рядом с любым игроком дерутся как обычно.", L"Enemies fight normally near any player."),
+                 i18n::tr(L"Alt+Tab больше не останавливает сетевую игру.", L"Alt+Tab keeps the session running.")};
+  m.rel.date_iso = m.rel.date;
+  m.rel.title_en = m.rel.title;
+  m.rel.notes_en = m.rel.notes;
   m.rel.pkg_name = L"tmnt2net-launcher.exe";
   m.rel.pkg_size = 5900000;
   m.rel.pkg_sha256 = "x";
   m.pack.known = true;
   m.pack.version = L"0.16.7";
   m.pack.protocol = 14;
-  m.pack.title = L"Перепроверка 0.16.6";
-  m.pack.notes = {L"Убран остаток прошлой сессии: игра не путает, кто вошёл посреди игры.",
-                  L"Сообщение «игра идёт медленно» не появляется зря в начале сессии."};
+  m.pack.title = i18n::tr(L"Перепроверка 0.16.6", L"Follow-up to 0.16.6");
+  m.pack.notes = {i18n::tr(L"Убран остаток прошлой сессии: игра не путает, кто вошёл посреди игры.", L"New sessions correctly identify players who join mid-game."),
+                  i18n::tr(L"Сообщение «игра идёт медленно» не появляется зря в начале сессии.", L"No more false slow game warnings at the start of a session.")};
+  m.pack.title_en = m.pack.title;
+  m.pack.notes_en = m.pack.notes;
   m.set.notes_version = L"0.16.7";
-  m.set.notes_title = L"Перепроверка 0.16.6";
-  m.set.notes = {L"Убран остаток прошлой сессии: игра не путает, кто вошёл посреди игры.",
-                 L"Сообщение «игра идёт медленно» не появляется зря в начале сессии."};
+  m.set.notes_title = i18n::tr(L"Перепроверка 0.16.6", L"Follow-up to 0.16.6");
+  m.set.notes = {i18n::tr(L"Убран остаток прошлой сессии: игра не путает, кто вошёл посреди игры.", L"New sessions correctly identify players who join mid-game."),
+                 i18n::tr(L"Сообщение «игра идёт медленно» не появляется зря в начале сессии.", L"No more false slow game warnings at the start of a session.")};
   m.total = 5900000;
   m.got = static_cast<uint64_t>(5900000 * 0.62);
   if (screen == L"update") {
@@ -1388,10 +1399,10 @@ bool demo(const std::wstring& screen, Model& m) {
     m.pending = Pending::Install;
   } else if (screen == L"problem") {
     m.screen = Screen::Problem;
-    m.problem_title = L"Файл повреждён";
-    m.problem_text = L"Контрольная сумма скачанного файла не совпала с той, что указана в релизе. Файл удалён — скачайте его ещё раз.";
-    m.problem_primary = L"СКАЧАТЬ ЗАНОВО";
-    m.problem_secondary = L"НАЗАД";
+    m.problem_title = i18n::tr(L"Файл повреждён", L"Corrupt file");
+    m.problem_text = i18n::tr(L"Контрольная сумма скачанного файла не совпала с той, что указана в релизе. Файл удалён — скачайте его ещё раз.", L"The checksum did not match the release. The file was removed. Please download it again.");
+    m.problem_primary = i18n::tr(L"СКАЧАТЬ ЗАНОВО", L"DOWNLOAD AGAIN");
+    m.problem_secondary = i18n::tr(L"НАЗАД", L"BACK");
   } else if (screen == L"settings") {
     m.screen = Screen::Settings;
     m.back = Screen::Update;

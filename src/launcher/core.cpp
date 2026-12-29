@@ -1,5 +1,6 @@
 // The launcher's work behind the picture: settings, the game folder and the mod in it, the newest release
 // (tmnt2net-latest.json of the GitHub release), getting a newer launcher file and installing the mod from it.
+#include "common/language.h"
 #include "launcher/launcher.h"
 
 #include <shellapi.h>
@@ -32,6 +33,7 @@ const struct {
   const wchar_t *from, *to;
   int protocol;
 } kProtocols[] = {
+    {L"0.18.0", L"0.18.0", 17},
     {L"0.17.1", L"0.17.3", 16}, {L"0.17.0", L"0.17.0", 15}, {L"0.16.6", L"0.16.7", 14}, {L"0.16.4", L"0.16.5", 13}, {L"0.16.3", L"0.16.3", 12},
     {L"0.16.0", L"0.16.2", 11}, {L"0.14.0", L"0.15.0", 10}, {L"0.13.0", L"0.13.0", 9},  {L"0.12.2", L"0.12.2", 8},
     {L"0.12.0", L"0.12.1", 7},  {L"0.10.0", L"0.11.0", 6},  {L"0.9.0", L"0.9.1", 5},    {L"0.8.0", L"0.8.0", 4},
@@ -252,6 +254,7 @@ std::wstring clipped(const std::string& utf8, size_t max_chars) {
 }
 
 std::wstring date_text(const std::string& iso) {  // 2026-11-20 -> 20 ноября 2026
+  // Keep the Russian date available even after switching back from English.
   static const wchar_t* months[12] = {L"января", L"февраля", L"марта",    L"апреля",  L"мая",    L"июня",
                                       L"июля",   L"августа", L"сентября", L"октября", L"ноября", L"декабря"};
   int y = 0, mo = 0, d = 0;
@@ -300,16 +303,16 @@ std::vector<net::Route> routes(const Settings& s, const net::Route* first) {
   };
   if (first && !first->label.empty()) add(*first);
   if (s.proxy == 1) {
-    add({1, L"", L"напрямую"});
+    add({1, L"", i18n::tr(L"напрямую", L"direct")});
   } else if (s.proxy == 2 && !s.proxy_addr.empty()) {
-    add({2, s.proxy_addr, L"через прокси " + s.proxy_addr});
+    add({2, s.proxy_addr, i18n::tr(L"через прокси ", L"via proxy ") + s.proxy_addr});
   } else {
     // Automatic: as Windows is set up, then the HTTP port of a VPN client on this PC, if one listens.
-    add({0, L"", L"напрямую"});
+    add({0, L"", i18n::tr(L"напрямую", L"direct")});
     for (int port : {10809, 7890, 7897, 2080, 2081, 8889})
       if (net::port_open(L"127.0.0.1", port, 150)) {
         std::wstring addr = L"127.0.0.1:" + std::to_wstring(port);
-        add({2, addr, L"через прокси " + addr});
+        add({2, addr, i18n::tr(L"через прокси ", L"via proxy ") + addr});
       }
   }
   return out;
@@ -370,7 +373,12 @@ bool read_release(const std::string& json, Release& rel, bool want_file) {
   if (!version_text(out.version)) return false;
   out.known = true;
   out.protocol = static_cast<int>(j.num("protocol"));
+  out.date_iso = clipped(j.str("date"), 10);
   out.date = date_text(j.str("date"));
+  out.title_en = clipped(j.str("title_en"), 90);
+  if (const Json* notes = j.get("notes_en"))
+    for (const Json& n : notes->a)
+      if (n.type == Json::Str && out.notes_en.size() < 6) out.notes_en.push_back(clipped(n.s, 220));
   out.title = clipped(j.str("title"), 90);
   if (const Json* notes = j.get("notes"))
     for (const Json& n : notes->a)
@@ -496,6 +504,7 @@ int known_protocol(const Release& rel, const std::wstring& version) {
 
 void load_settings(Settings& s) {
   std::wstring f = settings_file();
+  s.english = ini_get(f, L"launcher", L"language") == L"en";
   s.game_dir = ini_get(f, L"launcher", L"game_dir");
   s.auto_check = ini_get(f, L"launcher", L"auto_check", L"1") != L"0";
   s.auto_install = ini_get(f, L"launcher", L"auto_install", L"0") == L"1";
@@ -528,6 +537,7 @@ void save_settings(const Settings& s) {
       CloseHandle(h);
     }
   }
+  ini_set(f, L"launcher", L"language", s.english ? L"en" : L"ru");
   ini_set(f, L"launcher", L"game_dir", s.game_dir);
   ini_set(f, L"launcher", L"auto_check", s.auto_check ? L"1" : L"0");
   ini_set(f, L"launcher", L"auto_install", s.auto_install ? L"1" : L"0");
@@ -689,7 +699,7 @@ bool pick_folder(HWND owner, const std::wstring& initial, std::wstring& out) {
   DWORD opts = 0;
   dlg->GetOptions(&opts);
   dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-  dlg->SetTitle(L"Папка игры: где лежит TMNT2.exe");
+  dlg->SetTitle(i18n::tr(L"Папка игры: где лежит TMNT2.exe", L"Select the folder containing TMNT2.exe"));
   IShellItem* init = nullptr;
   if (!initial.empty() && SUCCEEDED(SHCreateItemFromParsingName(initial.c_str(), nullptr, IID_PPV_ARGS(&init)))) {
     dlg->SetFolder(init);
@@ -749,8 +759,8 @@ CheckResult check(const Settings& s, const std::atomic<bool>& cancel) {
   for (const net::Route& r : rs) {
     if (cancel.load()) return out;
     net::Response resp = net::get(base + L"/tmnt2net-latest.json", r, true);
-    out.log += L"описание релиза, " + r.label + L": " +
-               (resp.sent ? L"HTTP " + std::to_wstring(resp.status) : L"нет ответа (" + std::to_wstring(resp.error) + L")") + L"\n";
+    out.log += i18n::tr(L"описание релиза, ", L"release metadata, ") + r.label + L": " +
+               (resp.sent ? L"HTTP " + std::to_wstring(resp.status) : i18n::tr(L"нет ответа (", L"no response (") + std::to_wstring(resp.error) + L")") + L"\n";
     if (resp.status == 200 && !resp.error && parse_manifest(resp.body, out.rel)) {
       out.answered = true;
       out.route = r;
@@ -767,8 +777,8 @@ CheckResult check(const Settings& s, const std::atomic<bool>& cancel) {
   for (const net::Route& r : rs) {
     if (cancel.load()) return out;
     net::Response resp = net::get(repo() + L"/releases/latest", r, false);
-    out.log += L"последний релиз, " + r.label + L": " +
-               (resp.sent ? L"HTTP " + std::to_wstring(resp.status) : L"нет ответа (" + std::to_wstring(resp.error) + L")") + L"\n";
+    out.log += i18n::tr(L"последний релиз, ", L"latest release, ") + r.label + L": " +
+               (resp.sent ? L"HTTP " + std::to_wstring(resp.status) : i18n::tr(L"нет ответа (", L"no response (") + std::to_wstring(resp.error) + L")") + L"\n";
     size_t tag = resp.location.find(L"/releases/tag/v");
     if (resp.sent && (resp.status == 301 || resp.status == 302) && tag != std::wstring::npos) {
       std::wstring v = resp.location.substr(tag + 15);
@@ -802,7 +812,7 @@ Step install(const Release& rel, bool download, const Settings& s, const net::Ro
   }
   pkg::Package p;
   if (!p.open(file) || (download && p.version != rel.version)) {
-    *log += download ? L"в скачанном файле нет мода версии " + rel.version + L"\n" : L"в этом лаунчере нет мода\n";
+    *log += download ? i18n::tr(L"в скачанном файле нет мода версии ", L"download does not contain mod version ") + rel.version + L"\n" : i18n::tr(L"в этом лаунчере нет мода\n", L"this launcher does not contain a mod\n");
     if (download) DeleteFileW(file.c_str());
     return Step::BadPackage;
   }
@@ -817,7 +827,7 @@ Step install(const Release& rel, bool download, const Settings& s, const net::Ro
     if (denied) return Step::Denied;
     Installed now = read_installed(s.game_dir);
     if (code == 0 || (now.present && now.version == p.version)) return Step::Ok;
-    *log += L"установка с правами администратора не удалась (код " + std::to_wstring(code) + L")\n";
+    *log += i18n::tr(L"установка с правами администратора не удалась (код ", L"could not install as administrator (code ") + std::to_wstring(code) + L")\n";
     return Step::Failed;
   }
   pkg::Result r = pkg::install(p, s.game_dir, *log);
@@ -834,7 +844,7 @@ Step uninstall(const Settings& s, const UpdateHooks& hooks, const std::atomic<bo
     int code = run_elevated(L"/uninstall " + quoted(s.game_dir) + L" /quiet", &denied);
     if (denied) return Step::Denied;
     if (code == 0 || !read_installed(s.game_dir).present) return Step::Ok;
-    *log += L"удаление с правами администратора не удалось (код " + std::to_wstring(code) + L")\n";
+    *log += i18n::tr(L"удаление с правами администратора не удалось (код ", L"could not remove as administrator (code ") + std::to_wstring(code) + L")\n";
     return Step::Failed;
   }
   Sleep(400);  // (the step is seen)
@@ -850,7 +860,7 @@ Step fetch_launcher(const Release& rel, const Settings& s, const net::Route& fir
   if (st != Step::Ok) return st;
   pkg::Package p;
   if (!p.open(file)) {
-    *log += L"скачанный файл — не лаунчер tmnt2net\n";
+    *log += i18n::tr(L"скачанный файл — не лаунчер tmnt2net\n", L"download is not a tmnt2net launcher\n");
     DeleteFileW(file.c_str());
     return Step::BadPackage;
   }

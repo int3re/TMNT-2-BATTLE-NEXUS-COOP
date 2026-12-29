@@ -210,7 +210,7 @@ send them, see [Troubleshooting](TROUBLESHOOTING.md#desync).
 **The game's settings are the host's.** DIFFICULTY (СЛОЖНОСТЬ), AUTOSAVE (АВТОСОХРАНЕНИЕ), HELP (ПОМОЩЬ) and
 HIT EFFECTS (ПОПАДАНИЯ) from the game's OPTIONS (ОПЦИИ) affect how the game itself plays, so for the time of a
 session everyone has the host's values. After the session each player's own come back. The screen, the
-picture, the keys and the camera are always each player's own.
+picture and keys are local. Online rides use a shared view to keep effects in sync.
 
 ## Game speed and delay
 
@@ -230,5 +230,4 @@ picture, the keys and the camera are always each player's own.
   change only what is drawn on your screen.
 - Every player's keyboard goes into the shared game as their gamepad, so in a network game one person plays
   on one PC.
-- An accepted Steam invitation is picked up while the game is running — even in the middle of a
-  single-player game. To switch this off: `[net] steam_invites = 0`.
+- `[net] steam_invites` · `1` listens for invites during solo play unless a controller is connected at startup. `always` also listens with a controller. `0` disables background invites. Hosting and joining via Steam remain available.

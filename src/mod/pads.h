@@ -41,6 +41,7 @@ void on_keyboard(uint8_t keys[256]);
 
 // Once per presented frame: controller hot-plug.
 void on_frame();
+bool has_controller();  // physical / SDL controllers only, not the keyboard halves
 
 // Lockstep ([debug] determinism): the game always sees sim::kPads joysticks and
 // none of its own; their state is the frame's input. This reads what is behind

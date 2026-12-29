@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "mod/config.h"
 
 #include <windows.h>
@@ -76,6 +77,15 @@ std::wstring module_dir() {
 bool load_config(const std::wstring& path, Config& cfg) {
   if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
 
+  std::string language = get(path, L"mod", L"language");
+  if (language.empty() || language == "auto") {
+    wchar_t appdata[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
+    if (n && n < MAX_PATH)
+      language = get(std::wstring(appdata) + L"\\tmnt2net\\launcher.ini", L"launcher", L"language");
+  }
+  i18n::english = language == "en";
+
   std::string v = get(path, L"video", L"mode");
   if (v == "borderless" || v == "windowed" || v == "fullscreen") cfg.mode = v;
   v = get(path, L"video", L"resolution");
@@ -94,6 +104,7 @@ bool load_config(const std::wstring& path, Config& cfg) {
   if (v == "center") cfg.map_wide = false;
   v = get(path, L"net", L"steam_invites");
   if (!v.empty()) cfg.steam_invites = v != "0";
+  cfg.steam_with_pad = v == "always";
   v = get(path, L"net", L"wide");
   if (!v.empty()) cfg.net_wide = v != "0";
   v = get(path, L"video", L"own_camera");

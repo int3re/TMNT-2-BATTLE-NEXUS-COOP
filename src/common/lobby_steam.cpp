@@ -1,5 +1,6 @@
 // Real Steam lobbies (ISteamMatchmaking / ISteamFriends). Built only with the
 // Steamworks SDK; the lab mock is in steam_mock.cpp.
+#include "common/language.h"
 #include "common/lobby_steam.h"
 
 #include <windows.h>
@@ -72,7 +73,7 @@ class Host final : public lobby::IHost {
     in_game_ = has_p2;
     if (!lobby_.IsValid()) return;
     SteamMatchmaking()->SetLobbyData(lobby_, "state", has_p2 ? "ingame" : "lobby");
-    SteamFriends()->SetRichPresence("status", has_p2 ? "TMNT 2: кооп по сети" : "TMNT 2: ждёт игроков");
+    SteamFriends()->SetRichPresence("status", has_p2 ? i18n::tr("TMNT 2: кооп по сети", "TMNT 2 online co-op") : i18n::tr("TMNT 2: ждёт игроков", "TMNT 2 waiting for players"));
   }
 
   uint64_t LobbyId() const override { return lobby_.ConvertToUint64(); }
@@ -260,11 +261,11 @@ class Browser final : public lobby::IBrowser {
     std::string proto = lobby_data(lobby, "proto"), exe = lobby_data(lobby, "exe");
     it->compatible = false;
     if (proto != std::to_string(tmnp::kVersion))
-      it->why_not = "другая версия tmnt2net (протокол " + proto + ")";
+      it->why_not = i18n::tr("другая версия tmnt2net (протокол ", "different mod version (protocol ") + proto + ")";
     else if (!my_exe16_.empty() && !exe.empty() && exe != my_exe16_)
-      it->why_not = "другой TMNT2.exe";
+      it->why_not = i18n::tr("другой TMNT2.exe", "different TMNT2.exe");
     else if (it->host_id == my_id())
-      it->why_not = "это вы";
+      it->why_not = i18n::tr("это вы", "your game");
     else
       it->compatible = true;
     if (it->compatible) it->why_not.clear();
@@ -304,32 +305,32 @@ class Browser final : public lobby::IBrowser {
   void OnEntered(LobbyEnter_t* p, bool io_failure) {
     CSteamID lobby(p->m_ulSteamIDLobby);
     if (io_failure) {
-      finish(false, p->m_ulSteamIDLobby, 0, "Steam не ответил при входе в лобби");
+      finish(false, p->m_ulSteamIDLobby, 0, i18n::tr("Steam не ответил при входе в лобби", "Steam did not respond when joining the lobby"));
       return;
     }
     switch (p->m_EChatRoomEnterResponse) {
       case k_EChatRoomEnterResponseSuccess: break;
       case k_EChatRoomEnterResponseDoesntExist:
-        finish(false, p->m_ulSteamIDLobby, 0, "Лобби больше нет: хост вышел из игры.");
+        finish(false, p->m_ulSteamIDLobby, 0, i18n::tr("Лобби больше нет: хост вышел из игры.", "The host closed the lobby."));
         return;
       case k_EChatRoomEnterResponseFull:
-        finish(false, p->m_ulSteamIDLobby, 0, "В лобби уже есть второй игрок.");
+        finish(false, p->m_ulSteamIDLobby, 0, i18n::tr("В лобби уже есть второй игрок.", "The lobby is full."));
         return;
       case k_EChatRoomEnterResponseNotAllowed:
-        finish(false, p->m_ulSteamIDLobby, 0, "Лобби только для друзей хоста: добавьте друг друга в друзья Steam.");
+        finish(false, p->m_ulSteamIDLobby, 0, i18n::tr("Лобби только для друзей хоста: добавьте друг друга в друзья Steam.", "Friends only. Add each other on Steam."));
         return;
       case k_EChatRoomEnterResponseLimited:
-        finish(false, p->m_ulSteamIDLobby, 0, "Ограниченный аккаунт Steam не может входить в лобби.");
+        finish(false, p->m_ulSteamIDLobby, 0, i18n::tr("Ограниченный аккаунт Steam не может входить в лобби.", "Restricted Steam accounts cannot join this lobby."));
         return;
       default:
         finish(false, p->m_ulSteamIDLobby, 0,
-               "Steam не пустил в лобби (код " + std::to_string(p->m_EChatRoomEnterResponse) + ").");
+               i18n::tr("Steam не пустил в лобби (код ", "Steam refused entry to the lobby (code ") + std::to_string(p->m_EChatRoomEnterResponse) + ").");
         return;
     }
     joined_ = lobby;
     if (lobby_data(lobby, "tmnt2net") != "1") {
       Leave();
-      finish(false, p->m_ulSteamIDLobby, 0, "Это не лобби tmnt2net: игрок в Steam запустил что-то другое.");
+      finish(false, p->m_ulSteamIDLobby, 0, i18n::tr("Это не лобби tmnt2net: игрок в Steam запустил что-то другое.", "This is not a tmnt2net lobby."));
       return;
     }
     CSteamID owner = SteamMatchmaking()->GetLobbyOwner(lobby);
