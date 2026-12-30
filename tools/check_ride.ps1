@@ -81,6 +81,7 @@ $server = Start-Process -FilePath "$root\p0\TMNT2.exe" -WorkingDirectory "$root\
 Start-Sleep -Milliseconds 500
 Start-Process -FilePath "$root\p1\TMNT2.exe" -WorkingDirectory "$root\p1" -WindowStyle Hidden
 if (!$server.WaitForExit(110000)) { throw 'Host did not finish in time' }
+if ($server.ExitCode -ne 0) { throw "Host exit code: $($server.ExitCode)" }
 # The restart creates a new PID. Wait for the second autoquit, too.
 $deadline = (Get-Date).AddSeconds(85)
 while (Get-Process -Name TMNT2 -ErrorAction SilentlyContinue | Where-Object Path -eq "$root\p1\TMNT2.exe") {
@@ -91,8 +92,17 @@ $log = Get-Content -LiteralPath "$root\p0\tmnt2net.log" -Raw
 foreach ($i in 0..1) {
     $events = Get-Content -LiteralPath "$root\p$i\tmnt2net.log" -Raw
     if (!$events.Contains('debug: autoquit')) { throw "Player $i exited before the scheduled quit" }
-    if (($events -split 'debug: autoquit', 2)[0] -match 'ERROR (exception|game ASSERT|the game shows)') {
-        throw "Engine error during play on player $i"
+    # The fallback for a crash during shutdown can still return exit code zero.
+    if ($events -match 'ERROR (exception|game ASSERT|the game shows)|failed while quitting|did not finish quitting|did not quit within') {
+        throw "Engine error or forced exit on player $i"
+    }
+    $shutdown = ($events -split 'debug: autoquit', 2)[1]
+    if ($shutdown -notmatch '(?s)quit requested \(window closed\).*shutdown: stage and root sequence released') {
+        throw "Stage shutdown did not complete on player $i"
+    }
+    $settings = "$root\p$i\TMNT2.ini"
+    if (!(Test-Path -LiteralPath $settings) -or !(Select-String -LiteralPath $settings -Pattern '^WIDTH=' -Quiet)) {
+        throw "Game settings were not saved on player $i"
     }
 }
 foreach ($marker in 'controller connected, deferring Steam','network ride uses the shared stage view',
@@ -107,4 +117,4 @@ if ($count -lt 3400) { throw "Only $count frames reached" }
 for ($i = 0; $i -lt $count; $i++) {
     if ($a[$i] -cne $b[$i]) { throw "Mismatch: $($a[$i]) vs $($b[$i])" }
 }
-Write-Output "PASS: $count equal frames including 3-2, a restart and missing history recovery."
+Write-Output "PASS: $count equal frames including 3-2, a restart, missing history recovery and clean shutdown."

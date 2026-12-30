@@ -315,6 +315,15 @@ constexpr uintptr_t kMenuSound = 0x4FAAF0;
 // between the graphics device's RenderBegin and RenderEnd: every process is drawn.
 constexpr uintptr_t kDispatcherDraw = 0x532910;
 constexpr uint8_t kDispatcherDrawHead[] = {0x83, 0xEC, 0x08, 0x56, 0x8B, 0xF1};
+// CFramework::Terminate calls this final teardown thunk. In-game transitions
+// call the dispatcher directly at 0x532500 (re/notes.md §5c).
+constexpr uintptr_t kDispatcherTerminate = 0x532610;
+constexpr uint8_t kDispatcherTerminateHead[] = {0xE9, 0xEB, 0xFE, 0xFF, 0xFF};
+constexpr int kDispatcherTable = 0x08, kSequenceGroup = 0x04 + 4 * 4;
+constexpr int kGroupBegin = 0x04, kGroupEnd = 0x08;
+constexpr uintptr_t kRootSequenceVtable = 0x65F828;
+constexpr uintptr_t kActiveStagePtr = 0x6D48C0;  // set at 0x48E7EB, cleared at 0x48DA00
+constexpr int kSequenceStage = 0x2C;  // embedded CGameStage, passed to Terminate at 0x4F7EE5
 
 // --- title menu (Game/Sequence/Menu/Title.cpp) -------------------------------------
 // Items: 5 records of 16 bytes at 0x69E048 {u8 row, u8 visible, u8 enabled, u8 -,

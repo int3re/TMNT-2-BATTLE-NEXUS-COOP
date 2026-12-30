@@ -109,6 +109,24 @@ proven byte for byte; **static** = read from the code only.
 | borderless | window 1920x1080, frame 1440x1080 shown at 240,0; intro movie full frame |
 | Alt+Enter x2 | windowed → borderless (frame scaled into 1440x1080 at 240,0) → windowed |
 
+## 5c. Closing the window during a stage (0.18.1)
+
+- With 0.18.0, both copies in a 3-2 run hit `C0000005` at `0x54DA29` after `net: stopped`.
+  The material destructor at `0x584D94` releases texture `zangai`. The write in the texture
+  destructor (`0x54D9F0`) unlinks it from an already freed dictionary. The game's exception
+  handler then displays “Unkown Error”. The mod's fallback exits with code zero in this case.
+- `0x52BFD9` in framework shutdown calls `0x532610`, a jump to the dispatcher walk at `0x532500`.
+  In group 4, the root sequence (ID 0, vtable `0x65F828`, detach `0x4F8F50`) precedes the
+  ride (`0x4F66A0`) or ordinary stage (`0x4F7EB0`). The root releases shared resources.
+  The stage still needs them in `0x48DA00` → `0x50C910` → `0x50CBF0` as objects are destroyed.
+- On a window close, move the root past the sequence whose embedded stage at `+0x2C`
+  matches the active stage pointer at `0x6D48C0`. Keep the other live entries in order and
+  let the dispatcher detach and destroy them. In-game transitions call `0x532500` directly
+  at `0x5334AB` and bypass the hook. There is no change in the menu without an active stage.
+- Tested with two copies on 3-2, an ordinary stage and the menu. Both stages now reach
+  the settings save at `0x534B65` without the texture exception. Movie shutdown in §5a
+  uses a different path.
+
 ## 8. Widescreen (tmnt2net 0.2.0) — **confirmed** in guarded runs
 - RenderWare: `RwEngineInstance` `[0x6EE738]` (→ RwGlobals `0x6EE608`), device table +0x20 RenderStateSet,
   +0x24 RenderStateGet, +0x30 Im2DRenderPrimitive (same layout as TMNT1). `RwCameraSetViewWindow` `0x54AB50`

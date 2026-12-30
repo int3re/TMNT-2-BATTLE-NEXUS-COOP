@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <utility>
 
 #include "common/log.h"
 #include "mod/game.h"
@@ -74,6 +75,52 @@ using MessageBoxA_t = int(WINAPI*)(HWND, LPCSTR, LPCSTR, UINT);
 MessageBoxA_t oMessageBoxA = nullptr;
 
 std::atomic<bool> g_quitting{false};
+
+// The final dispatcher walk detaches entries in slot order. On WM_CLOSE
+// the root is still present before the stage that uses its texture dictionary.
+// Let the engine run every destructor itself, with the root after the stage.
+struct ProcessSlot {
+  uint32_t id, state, flags;
+  uintptr_t object;
+};
+static_assert(sizeof(ProcessSlot) == 16);
+
+bool order_stage_shutdown(uintptr_t dispatcher) {
+  const uintptr_t stage = patch::read<uintptr_t>(game::kActiveStagePtr);
+  if (!stage) return false;
+  const uintptr_t table = patch::read<uintptr_t>(dispatcher + game::kDispatcherTable);
+  if (!table) return false;
+  const uintptr_t group = patch::read<uintptr_t>(table + game::kSequenceGroup);
+  if (!group) return false;
+  auto* first = patch::read<ProcessSlot*>(group + game::kGroupBegin);
+  auto* end = patch::read<ProcessSlot*>(group + game::kGroupEnd);
+  if (!first || !end || first >= end) return false;
+
+  ProcessSlot* root = nullptr;
+  for (auto* slot = first; slot < end; ++slot) {
+    if (!slot->state || !slot->object) continue;
+    if (slot->id == 0 && patch::read<uintptr_t>(slot->object) == game::kRootSequenceVtable) root = slot;
+    if (slot->object + game::kSequenceStage != stage) continue;
+    if (!root || root == slot) return false;
+    // Keep empty slots in place and preserve the order of the other processes.
+    for (auto* next = root + 1; next <= slot; ++next) {
+      if (!next->state) continue;
+      std::swap(*root, *next);
+      root = next;
+    }
+    return true;
+  }
+  return false;
+}
+
+using DispatcherTerminate_t = void(__fastcall*)(void*, void*);
+DispatcherTerminate_t oDispatcherTerminate = nullptr;
+
+void __fastcall hkDispatcherTerminate(void* self, void* edx) {
+  bool ordered = g_quitting && order_stage_shutdown(reinterpret_cast<uintptr_t>(self));
+  oDispatcherTerminate(self, edx);
+  if (ordered) LOGI("shutdown: stage and root sequence released in dependency order");
+}
 
 int WINAPI hkMessageBoxA(HWND hwnd, LPCSTR text, LPCSTR caption, UINT type) {
   LOGE("the game shows a message box: \"%s\" (caption \"%s\")", text ? text : "", caption ? caption : "");
@@ -205,6 +252,11 @@ void install_diagnostics(const Config& cfg) {
 
 void install(const Config& cfg) {
   g_cfg = cfg;
+  if (patch::bytes_are(game::kDispatcherTerminate, game::kDispatcherTerminateHead, sizeof(game::kDispatcherTerminateHead)))
+    patch::hook("CProcessDispatcher::Terminate (stage before root)", game::kDispatcherTerminate,
+                (void*)&hkDispatcherTerminate, (void**)&oDispatcherTerminate);
+  else
+    LOGW("unexpected dispatcher code, stage shutdown fix skipped");
   if (cfg.fix_gamepads) {
     if (patch::bytes_are(game::kOptionSnapshot, game::kOptionSnapshotHead, sizeof(game::kOptionSnapshotHead)))
       patch::hook("COptionData::Snapshot (Unkown Error fix)", game::kOptionSnapshot, (void*)&hkSnapshot,

@@ -132,7 +132,8 @@ After building Release, run the following in PowerShell from the repository root
 The game and build directory must be on the same volume for hard links to the game archives. The test
 uses two isolated, muted instances in `build/ride-*` with virtual controllers and the local Steam mock.
 It induces one desync, interrupts the connection during rejoin, checks that the missing frames arrive
-and compares both simulation logs. Logs remain in the test directory.
+and compares both simulation logs. When the windows close, it verifies that both instances released the
+stage without exceptions and saved `TMNT2.ini`. Logs remain in the test directory.
 
 ## A new version
 
