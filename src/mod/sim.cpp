@@ -6,11 +6,13 @@
 #include <dinput.h>
 
 #include <xmmintrin.h>
+#include <intrin.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -122,13 +124,21 @@ using RpRandom_t = uint32_t(__cdecl*)();
 using RpRandomSeed_t = void(__cdecl*)(uint32_t);
 RpRandom_t oRpRandom = nullptr;
 RpRandomSeed_t oRpRandomSeed = nullptr;
+std::minstd_rand g_effect_rng;
 
 uint32_t __cdecl hkRpRandom() {
+  // Snowflake resets and speed lines depend on the local view. Their draws
+  // must not advance the RNG used for gameplay, including during catch-up.
+  const auto from = reinterpret_cast<uintptr_t>(_ReturnAddress());
+  if ((from == game::kAccelAngleReturn || (from >= game::kSnowFirstReturn && from <= game::kSnowLastReturn)) &&
+      netplay::active())
+    return g_effect_rng();
   ++g_rng_calls;
   return oRpRandom();
 }
 
 void __cdecl hkRpRandomSeed(uint32_t seed) {
+  g_effect_rng.seed(seed);
   ++g_epoch;
   LOGI("sim: frame %u, RpRandomSeed(%u), epoch %u", g_frame, seed, g_epoch);
   if (g_log) fprintf(g_log, "# frame %u seed %u epoch %u\n", g_frame, seed, g_epoch);

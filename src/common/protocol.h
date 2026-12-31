@@ -21,6 +21,7 @@
 // 15 = 0.17.0 (what is near any player counts as in the stage camera's view; RosterPacket::lead).
 // 16 = 0.17.1 (the area map's menu opens by a pad's SELECT too: the keyboard's Esc); 0.17.2 and 0.17.3 speak it too.
 // 17 = 0.18.0 (shared ride camera for deterministic effects and PT_Missing).
+// 18 = 0.19.0 (snow and speed lines no longer advance the gameplay RNG).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -29,7 +30,7 @@
 namespace tmnp {
 
 constexpr uint32_t kMagic = 0x504E3254;  // bytes 'T','2','N','P'
-constexpr uint16_t kVersion = 17;
+constexpr uint16_t kVersion = 18;
 constexpr uint16_t kDefaultPort = 7790;  // TMNT1's tmntnet uses 7777
 constexpr int kMaxPlayers = 4;
 constexpr int kHistory = 8;  // frames repeated in every input / bundle packet

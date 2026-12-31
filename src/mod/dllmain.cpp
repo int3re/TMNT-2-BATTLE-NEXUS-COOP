@@ -47,6 +47,12 @@ void init(const char* how) {
   Config cfg;
   bool have_ini = load_config(dir + L"tmnt2net.ini", cfg);
   netplay::prepare(cfg);
+  // prepare waits for the old process on a rejoin. Preserve one run before
+  // opening either log so a manual restart after a hang keeps the evidence.
+  MoveFileExW((dir + L"tmnt2net.log").c_str(), (dir + L"tmnt2net-previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+  if (cfg.determinism)
+    MoveFileExW((dir + L"tmnt2net-sim.log").c_str(), (dir + L"tmnt2net-previous-sim.log").c_str(),
+                MOVEFILE_REPLACE_EXISTING);
   tlog::open(dir + L"tmnt2net.log", cfg.log_level, false);
   LOGI("tmnt2net " TMNT2NET_VERSION " in %ls, started by %s", dir.c_str(), how);
   if (!have_ini) LOGW("tmnt2net.ini not found next to TMNT2.exe, using defaults");

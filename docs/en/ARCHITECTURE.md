@@ -315,6 +315,8 @@ differently must not play together.
 | 14 | 0.16.6 | in a session the boundary around the camera does not keep the players together |
 | 15 | 0.17.0 | everything near any player counts as seen by the stage camera |
 | 16 | 0.17.1 | the world map's menu is also opened by a gamepad's SELECT (the keyboard's Esc) |
+| 17 | 0.18.0 | shared ride camera and missing frame requests during catch-up |
+| 18 | 0.19.0 | snow and speed lines use a separate random number generator during network play |
 
 ## Testing and debugging
 

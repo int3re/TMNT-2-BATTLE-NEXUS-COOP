@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.18.1" src="https://img.shields.io/badge/version-0.18.1-2ea44f">
+  <img alt="version 0.19.0" src="https://img.shields.io/badge/version-0.19.0-2ea44f">
   <img alt="launcher 1.3.2" src="https://img.shields.io/badge/launcher-1.3.2-8BE836">
   <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4">
   <img alt="1–4 players" src="https://img.shields.io/badge/players-1–4-f59e0b">
@@ -310,7 +310,7 @@ Every page exists in two languages: English in [`docs/en/`](docs/en/README.md), 
 
 ## Versions and compatibility
 
-The current version is **0.18.1**; it is shown under the game's title menu.
+The current version is **0.19.0**; it is shown under the game's title menu.
 
 In a network game everyone needs a compatible version of the mod: the game must run identically on every PC,
 so any change to how it plays also changes the protocol version. The host refuses a player with an
@@ -318,7 +318,8 @@ incompatible version and says why.
 
 | Mod versions | Play together |
 |---|---|
-| **0.18.0 – 0.18.1** | yes (protocol 17) |
+| **0.19.0** | only with 0.19.0 (protocol 18) |
+| 0.18.0 – 0.18.1 | yes (protocol 17) |
 | 0.17.1 – 0.17.3 | yes |
 | 0.17.0 | with 0.17.0 only |
 | 0.16.6 – 0.16.7 | yes |
@@ -329,7 +330,7 @@ incompatible version and says why.
 
 ## Project status
 
-The mod is in active development: version **0.18.1**, launcher **1.3.2**. What changed in every version, and
+The mod is in active development: version **0.19.0**, launcher **1.3.2**. What changed in every version, and
 why, is in the [changelog](docs/en/CHANGELOG.md).
 
 - **Network play** has been played in real games over Steam; the desyncs found in them from the players' logs

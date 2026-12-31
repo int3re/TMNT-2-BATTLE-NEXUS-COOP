@@ -121,12 +121,14 @@ python tools/gen_postfx.py
 
 The script calls `D3DCompile` from the system's `d3dcompiler_47.dll`.
 
-## Testing stage 3-2
+## Testing stages 1-3, 3-2 and 3-3
 
 After building Release, run the following in PowerShell from the repository root.
 
 ```powershell
-.\tools\check_ride.ps1 -GameDir 'D:\Games\Battle Nexus'
+foreach ($stage in '1-3', '3-2', '3-3') {
+    .\tools\check_ride.ps1 -GameDir 'D:\Games\Battle Nexus' -Stage $stage
+}
 ```
 
 The game and build directory must be on the same volume for hard links to the game archives. The test

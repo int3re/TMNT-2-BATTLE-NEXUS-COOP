@@ -121,12 +121,14 @@ python tools/gen_postfx.py
 
 Скрипт вызывает `D3DCompile` из системной `d3dcompiler_47.dll`.
 
-## Проверка заезда 3-2
+## Проверка уровней 1-3, 3-2 и 3-3
 
 После сборки Release запустите в PowerShell из корня репозитория
 
 ```powershell
-.\tools\check_ride.ps1 -GameDir 'D:\Games\Battle Nexus'
+foreach ($stage in '1-3', '3-2', '3-3') {
+    .\tools\check_ride.ps1 -GameDir 'D:\Games\Battle Nexus' -Stage $stage
+}
 ```
 
 Для жёстких ссылок на архивы игра и каталог сборки должны быть на одном томе. В `build/ride-*` создаются

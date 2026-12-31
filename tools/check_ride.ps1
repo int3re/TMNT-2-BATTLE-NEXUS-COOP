@@ -2,9 +2,11 @@
 # Reuses the game's read-only archives through hard links. Saves, INIs and logs are private.
 param(
     [Parameter(Mandatory)][string]$GameDir,
-    [string]$Dist = (Join-Path $PSScriptRoot '..\build\dist\Release')
+    [string]$Dist = (Join-Path $PSScriptRoot '..\build\dist\Release'),
+    [ValidateSet('1-3','3-2','3-3')][string]$Stage = '3-2'
 )
 $ErrorActionPreference = 'Stop'
+$area = @{ '1-3' = 6; '3-2' = 11; '3-3' = 12 }[$Stage]
 $source = (Resolve-Path -LiteralPath $GameDir).Path
 $hash = (Get-FileHash -LiteralPath "$source\TMNT2.exe" -Algorithm SHA256).Hash
 if ($hash -ne '22f49908bcd3b84278bea888b7285e1e0ba73a72a89764f495aceb76a42d8b6a') {
@@ -15,7 +17,12 @@ $archives = Get-ChildItem -LiteralPath $source -File | Where-Object {
     $_.Name -match '^(TMNT(E|2V\d+)?\.DAT|VOICE\d+\.BIN|WaveData.bin|TrSeData.bin|strbgm.vas|SeData.bin)$'
 }
 if (!($archives.Name -contains 'TMNT.DAT')) { throw 'TMNT.DAT missing' }
-Write-Output "Logs in $root"
+# A client from a previous test can outlive its host while finishing a replay.
+# The mock uses 47900 + slot. Keep both peers clear of other local sessions.
+$busy = (Get-NetUDPEndpoint -LocalPort (47901..47908) -ErrorAction SilentlyContinue).LocalPort
+$slots = @(1..8 | Where-Object { (47900 + $_) -notin $busy })
+if ($slots.Count -lt 2) { throw 'Need two free local Steam mock slots' }
+Write-Output "Stage $Stage logs in $root"
 
 foreach ($i in 0..1) {
     $dir = New-Item -ItemType Directory -Path "$root\p$i" -Force
@@ -36,7 +43,7 @@ voices = 0
 mode = windowed
 window_size = 640x$(360 + 120*$i)
 aspect = auto
-camera_zoom = $(@('1.0','1.65')[$i])
+camera_zoom = $(@('1.0','2.50')[$i])
 fov = $(@('1.0','1.2')[$i])
 background = run
 intro = skip
@@ -56,7 +63,7 @@ no_activate = 1
 offscreen = 1
 autoquit = $(80 - 12*$i)
 multi_instance = 1
-area_test = 11
+area_test = $area
 frame_script = $keys, 700:RETURN:3, 760:RETURN:3, 820:RETURN:3, 940:RETURN:3, 1150:RETURN:3, 1250:RETURN:3, 1800:RETURN:3, 2100:RIGHT:25, 2170:LEFT:30
 virtual_pads = 1
 script = 40:PAD1.A:0.25
@@ -65,7 +72,7 @@ $fault
 steam_invites = 1
 transport = mock
 name = test$i
-mock_slot = $(4+$i)
+mock_slot = $($slots[$i])
 mock_latency_ms = 25
 mock_send_rate = 245760
 mock_dir = ..\network
@@ -89,12 +96,14 @@ while (Get-Process -Name TMNT2 -ErrorAction SilentlyContinue | Where-Object Path
     Start-Sleep -Milliseconds 500
 }
 $log = Get-Content -LiteralPath "$root\p0\tmnt2net.log" -Raw
+# The fallback for a crash during shutdown can still return exit code zero.
+$failure = 'ERROR (exception|game ASSERT|the game shows)|failed while quitting|did not finish quitting|did not quit within'
 foreach ($i in 0..1) {
     $events = Get-Content -LiteralPath "$root\p$i\tmnt2net.log" -Raw
     if (!$events.Contains('debug: autoquit')) { throw "Player $i exited before the scheduled quit" }
-    # The fallback for a crash during shutdown can still return exit code zero.
-    if ($events -match 'ERROR (exception|game ASSERT|the game shows)|failed while quitting|did not finish quitting|did not quit within') {
-        throw "Engine error or forced exit on player $i"
+    if ($events -match $failure) { throw "Engine error or forced exit on player $i" }
+    if ($i -eq 1 -and $events -notmatch '(?s)net: replay 9\d%.*net: caught up at frame') {
+        throw 'Client did not complete the final part of the replay'
     }
     $shutdown = ($events -split 'debug: autoquit', 2)[1]
     if ($shutdown -notmatch '(?s)quit requested \(window closed\).*shutdown: stage and root sequence released') {
@@ -105,16 +114,28 @@ foreach ($i in 0..1) {
         throw "Game settings were not saved on player $i"
     }
 }
-foreach ($marker in 'controller connected, deferring Steam','network ride uses the shared stage view',
+$stageMarker = if ($Stage -eq '3-3') { 'stage: players set up' } else { 'network ride uses the shared stage view' }
+foreach ($marker in 'controller connected, deferring Steam',"area test: area 1 -> $area",$stageMarker,
                     'DESYNC at frame 2280:', 'P2 needs missing frames', "P2 'test1' caught up: in from frame") {
     if (!$log.Contains($marker)) { throw "Missing in host log: $marker" }
 }
 if ([regex]::Matches($log, 'net: DESYNC at frame').Count -ne 1) { throw 'Unexpected additional desync' }
+$previous = Get-Content -LiteralPath "$root\p1\tmnt2net-previous.log" -Raw
+if (!$previous.Contains('DESYNC reported by the host at frame 2280')) { throw 'Missing original client diagnostics' }
+if ($previous -match $failure -or !$previous.Contains('shutdown: stage and root sequence released')) {
+    throw 'Original client failed during restart'
+}
 $a = Get-Content -LiteralPath "$root\p0\tmnt2net-sim.log" | Where-Object { $_ -match '^\d' }
 $b = Get-Content -LiteralPath "$root\p1\tmnt2net-sim.log" | Where-Object { $_ -match '^\d' }
+$original = Get-Content -LiteralPath "$root\p1\tmnt2net-previous-sim.log" | Where-Object { $_ -match '^\d' }
+if ($original.Count -lt 2260) { throw 'Original client did not reach the injected fault' }
+# Frame 2260 is logged just before the extra test RNG call.
+for ($i = 0; $i -lt 2260; $i++) {
+    if ($a[$i] -cne $original[$i]) { throw "Mismatch before restart: $($a[$i]) vs $($original[$i])" }
+}
 $count = [Math]::Min($a.Count, $b.Count)
 if ($count -lt 3400) { throw "Only $count frames reached" }
 for ($i = 0; $i -lt $count; $i++) {
     if ($a[$i] -cne $b[$i]) { throw "Mismatch: $($a[$i]) vs $($b[$i])" }
 }
-Write-Output "PASS: $count equal frames including 3-2, a restart, missing history recovery and clean shutdown."
+Write-Output "PASS: $count equal frames including $Stage, a restart, missing history recovery and clean shutdown."

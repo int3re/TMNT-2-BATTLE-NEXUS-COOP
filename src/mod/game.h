@@ -242,6 +242,10 @@ constexpr uint8_t kFrameTimerWaitOld[] = {0x56, 0x57, 0x8B, 0xF1};
 constexpr uint8_t kFrameTimerWaitNew[] = {0xC3, 0x90, 0x90, 0x90};  // ret: tmnt2net paces at Present
 
 // --- frame loop and determinism (stage 3, re/notes.md §10) --------------------------
+// Visual effects only. Return addresses of calls to the RpRandom thunk at
+// 0x528BD0 in ScreenEffectAccel.cpp and Snow.cpp (re/notes.md §10).
+constexpr uintptr_t kAccelAngleReturn = 0x40B1D0;
+constexpr uintptr_t kSnowFirstReturn = 0x40CE9B, kSnowLastReturn = 0x40D07A;
 // CFramework::Flip (0x52C150): ProcessDispatcher::Dispatch, graphics Flip,
 // inputs Sync (vtable +0x34), file manager Sync (vtable +0xC).
 // CPCInputsDevice::Sync (0x536510): Update() of every controller, then the

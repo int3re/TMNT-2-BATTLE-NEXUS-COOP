@@ -1,6 +1,19 @@
-# tmnt2net 0.18.1 — TMNT 2: Battle Nexus на Windows 10/11
+# tmnt2net 0.19.0 — TMNT 2: Battle Nexus на Windows 10/11
 
-## Новое в 0.18.1
+## Новое в 0.19.0
+
+- **Обновите мод у всех игроков.** Для сетевой игры нужен протокол 18.
+- Эффект ускорения на 1-3 и снег на 3-3 могли вызвать рассинхронизацию, а при повторном входе
+  снова нарушить синхронизацию на том же кадре. Теперь у этих эффектов отдельный генератор случайных чисел.
+- Если клиент завис или закрылся при повторном входе, сохраните журналы с обоих ПК. После перезапуска
+  предыдущие журналы лежат в `tmnt2net-previous.log` и `tmnt2net-previous-sim.log`. В сетевом журнале
+  теперь видны номер кадра и процент загрузки при возвращении в игру.
+
+**English** · Everyone needs protocol 18. Speed lines on 1-3 and snow on 3-3 now use a separate random
+number generator to avoid desyncs during play and rejoin. The log shows replay progress. Restarting keeps
+one previous pair of logs as `tmnt2net-previous.log` and `tmnt2net-previous-sim.log`.
+
+## Изменения в 0.18.1
 
 При закрытии окна во время уровня игра освобождает объекты уровня до общих текстур.
 Исправлен сбой при выходе, который воспроизводился на 3-2. Протокол 17 совместим с 0.18.0.
@@ -10,7 +23,7 @@ Online play remains compatible with 0.18.0.
 
 ## Изменения в 0.18.0
 
-- **Обновите мод у всех игроков.** Для сетевой игры теперь нужен протокол 17.
+- В 0.18.0 введён протокол 17.
 - В сетевых заездах, включая 3-2 «Ледниковая долина», у всех одна камера. Это устраняет расхождение
   в расчёте эффектов. На обычных уровнях камера по-прежнему может следовать за вашим героем.
 - При повторном входе клиент запрашивает пропущенные кадры. После рассинхронизации он возвращается
@@ -23,7 +36,7 @@ Online play remains compatible with 0.18.0.
 
 **English** · Click EN at the top of the launcher to switch the launcher and mod to English.
 For the mod alone set `language = en` under `[mod]` in `tmnt2net.ini`. This does not change the
-original game assets or add support for another executable. All players need protocol 17.
+original game assets or add support for another executable.
 
 Что было в 0.17.3:
 - **лаунчер обновляет себя сам**. Если на GitHub вышел лаунчер новее, при запуске он скачивает его, сверяет

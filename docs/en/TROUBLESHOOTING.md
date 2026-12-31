@@ -153,8 +153,8 @@ the update check.
 This should not happen. The game of the player whose game went another way rejoins by itself, up to four times
 in a row. If that does not help, the player leaves the session with a message.
 
-First update everyone's mod to 0.16.6 or newer: that version fixes three causes of desync (frames of the
-previous session left in memory, the "4:3" frame shape, a foreign calculation precision set by overlays).
+Update every PC to 0.19.0 and start a fresh session. Earlier versions could desync on 1-3 and 3-3
+because of speed lines and snow. Rejoining could trigger the same desync when replaying those frames.
 
 If it happens again, send the logs that the mod saves next to the game at the moment of the desync:
 
@@ -184,8 +184,8 @@ Open an [issue](https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP/issues) and a
 
 1. the mod's version (the line under the title menu);
 2. what you were doing and what happened;
-3. the file `tmnt2net.log` from the game folder. Both logs are overwritten at every start, so copy them right
-   after the error, before the next start;
+3. the file `tmnt2net.log` from the game folder. If you already restarted after a freeze, include
+   `tmnt2net-previous.log` and `tmnt2net-previous-sim.log` right away. They cover just one previous run.
 4. for network play errors: `tmnt2net.log` and `tmnt2net-sim.log` from every PC, and for a desync the
    `tmnt2net-desync-*.log` files.
 

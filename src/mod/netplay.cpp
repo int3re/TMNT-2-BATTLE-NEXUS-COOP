@@ -1768,6 +1768,7 @@ void prepare(Config& cfg) {
 void install(const Config& cfg) {
   g_cfg = cfg;
   if (!cfg.net_on()) return;
+  tlog::set_frame_counter(&g_game_frame);
   if (!g_cfg.player_id) {  // made once per PC, kept: the host knows this player again by it
     LARGE_INTEGER t{};
     QueryPerformanceCounter(&t);
@@ -2388,7 +2389,9 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
   lk.unlock();
   slow_report(frame);
   midjoin::frame_players(frame, b.players);  // a player new in this frame gets into the team
+  static int last_progress = -1;
   if (fast != g_fast.exchange(fast)) {
+    last_progress = -1;
     if (fast)
       LOGI(boot ? "net: the game's start-up at full speed from frame %u" : "net: catching up from frame %u to %u", frame,
            newest);
@@ -2419,12 +2422,20 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
     }
     if (boot)
       overlay::set_panel({{i18n::tr(L"Загрузка сетевой игры...", L"Loading network game..."), 0xFFFFD040, true}}, true);
-    else
+    else {
+      const int percent = static_cast<int>(frame * 100ull / (newest ? newest : 1));
+      // Record the final few percent separately. A failed replay can restart
+      // the client before the player gets a chance to copy the original log.
+      if (percent > last_progress && (last_progress < 0 || percent >= 90 || percent / 10 != last_progress / 10)) {
+        LOGI("net: replay %d%% (frame %u of %u)", percent, frame, newest);
+        last_progress = percent;
+      }
       overlay::set_panel({{i18n::tr(L"Подключение к игре", L"Joining game"), 0xFFFFD040, true},
-                          {std::to_wstring(frame * 100ull / (newest ? newest : 1)) + L"%" + (left.empty() ? L"" : L"   " + left),
+                          {std::to_wstring(percent) + L"%" + (left.empty() ? L"" : L"   " + left),
                            0xFFFFFFFF, true},
                           {i18n::tr(L"Игра догоняет то, что уже сыграно. У остальных она не останавливается.", L"Catching up while the others keep playing."), 0xFFB0B0B0, false}},
                          true);
+    }
   }
   if (shown) overlay::clear_panel();
   sim::FrameInput in;

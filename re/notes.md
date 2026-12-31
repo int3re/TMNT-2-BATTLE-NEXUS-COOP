@@ -244,6 +244,31 @@ Test tools: `[debug] frame_script` (keys on exact frames), `record` / `replay` (
 follows a recording that is still being written), `rng_mutant_frame`; `tmnt2net-sim.log` per frame:
 `frame epoch rng_calls rng_hash input_hash`.
 
+### Camera-dependent effects on 1-3 and 3-3 (0.19.0, protocol 18)
+
+The area table at `0x6492C0` (stride 40, label at +12, first stage at +20) maps test areas
+6, 11, 12 to 1-3, 3-2, 3-3. The simulation includes both updates and drawing. The host checks a
+sample every 30 frames, so the first differing line of the two simulation logs can precede
+the reported desync.
+
+- 1-3 (area 6). In 0.18.1 the shared ride camera was already active. The client made
+  seven extra calls at frame 1840. At the next check (1860) the difference in the total
+  was one. A second run traced the seven additional calls to `ScreenEffectAccel.cpp`
+  at `0x40B1CB` (angle modulo 360). The update passed through `0x40B589` and `0x402DEC`.
+- 3-3 (area 12). The first run diverged at frame 977 and all four retries failed at the
+  same check at 990. The trace showed 118 vs 80 snowflake resets. Each uses seven calls
+  in `Snow.cpp` at `0x40CE90`. The draw path through `0x40D10E` can reset a flake based
+  on its camera-space position. The difference was exactly 266 calls in one frame.
+- These calls go through the tail jump at `0x528BD0` to `RpRandom`. Its return address
+  identifies the caller. During a network session only, route the speed angle and snow
+  reset calls to a separate generator seeded alongside the game. Particle counts may
+  still differ locally. Gameplay calls continue through the engine and its normal hash.
+  Leave the ride view and ordinary player cameras as they were.
+
+The two-instance test in `tools/check_ride.ps1` accepts `-Stage 1-3`, `3-2` or `3-3`.
+It checks the original client up to the injected fault and the restarted client's replay
+against the host. A percentage of progress alone does not identify a faulting frame.
+
 ## 11. Network play (stage 4, tmnt2net 0.5.0) — **confirmed** with two copies over ENet
 - Session start: the first `CPCInputsDevice::Sync` (frame 1) holds in `netplay::lobby()` and presents black
   frames with the overlay until the host starts. Every copy then runs frame 1 from the same boot state. Waiting

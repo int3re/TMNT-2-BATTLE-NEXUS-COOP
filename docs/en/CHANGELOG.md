@@ -2,11 +2,12 @@
 
 [← Back to the mod's page](../../README.en.md) · [All documentation](README.md) · [Русский](../CHANGELOG.md)
 
-The current version is **0.18.1**. A detailed description of every version for players is in
+The current version is **0.19.0**. A detailed description of every version for players is in
 [`dist/README.md`](../../dist/README.md) and is installed together with the mod.
 
 - [Version compatibility in network play](#version-compatibility-in-network-play)
 - [Launcher](#launcher)
+- [0.19.0](#0190)
 - [0.18.1](#0181)
 - [0.18.0](#0180)
 - [0.17 — smooth play over the network](#017--smooth-play-over-the-network)
@@ -23,7 +24,8 @@ with another version and says why.
 
 | Mod versions | Protocol |
 |---|---|
-| **0.18.0 – 0.18.1** | 17 |
+| **0.19.0** | 18 |
+| 0.18.0 – 0.18.1 | 17 |
 | 0.17.1 – 0.17.3 | 16 |
 | 0.17.0 | 15 |
 | 0.16.6 – 0.16.7 | 14 |
@@ -102,6 +104,10 @@ The launcher has versions of its own: it is updated separately from the mod.
 - It waits for the game to close if an update arrives while the game is open.
 - A proxy for GitHub: as in Windows, a VPN client on this PC, or your own address.
 - Releases of the mod come with `tmnt2net-latest.json`, the release description for the launcher.
+
+## 0.19.0
+- **Protocol 18** requires everyone to update. Speed lines on 1-3 and snow on 3-3 now use a separate random number generator. Previously, a different number of particles could cause a desync both in live play and during replay.
+- The log shows network frames and replay progress. Restarting keeps one previous pair of logs as `tmnt2net-previous.log` and `tmnt2net-previous-sim.log`.
 
 ## 0.18.1
 - Fixed a crash when closing the window during a stage, including the ride on 3-2. The game now releases stage objects before their shared textures.
