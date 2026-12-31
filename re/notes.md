@@ -265,6 +265,50 @@ the reported desync.
   still differ locally. Gameplay calls continue through the engine and its normal hash.
   Leave the ride view and ordinary player cameras as they were.
 
+### Rain on 10-2 and 10-3 (0.20.0, protocol 19)
+
+With the same inputs and different view settings, area 46 (stage 54) first diverged at frame
+1206, area 47 (stage 55) at 1273. In both cases the client had six extra calls. The desync
+checks at frames 1230 and 1290 respectively failed again on replay, before either test fault.
+
+On 10-2 both instances called the RNG from `0x49F0B8` on frame 1206. Only the client then
+reset a raindrop. The six return addresses in `0x40BE90` were `0x40BEC7`, `0x40BEEA`,
+`0x40BF08`, `0x40BF31`, `0x40BF61` and `0x40BFEF`. The update calls that routine at
+`0x40C2D6`. The two layers of `ScreenEffectRain.cpp` are constructed at `0x40CAFE` and
+`0x40CB32`. The back layer uses `0x40C0A0`, with four more calls through the same RNG
+thunk, ending at return address `0x40C1B5`. These ten calls now use the effects generator
+in network sessions. The common call at `0x49F0B8` stays in the simulation.
+
+To reproduce, use `tools/check_stages.py` with `--ids 54 55`. The original client and the
+replay must both reach the same stage as the host and agree on every frame up to the test
+fault. After rejoining, compare the replay to the host through the end of the run.
+
+### Closing during a tournament save (0.20.0)
+
+In the third round of tournament 123 (stage 90) both copies wrote the same progress after the
+fight. Closing the window on frame 3622 led to `m_pSave == NULL` in `PCSaveLoadManager.cpp:128`
+at `0x53937D`. The manager destructor at `0x539280` already destroyed its message manager by then.
+
+The save task (vtable `0x664580`) runs at `0x539B20`. Its first state calls the synchronous
+write at `0x539540`. State 1 waits one second, 2 creates a warning, 3 waits for dismissal
+and 4 returns the result. The ordinary sequence deletes the warning at `0x539CFA` and the
+task at `0x538741`. On quit, release those objects in that order before the manager destructor,
+only for a known task past the write. Leave loads, queries and state 0 alone.
+
+Use `tools/check_stages.py` with `--ids 90 --quit-on-save --fps 165` to test the result screen.
+The host and client can have different local options and header checksums. Compare their records
+from offset `0x120` after validating both file headers and checksums.
+
+### Closing during startup (0.20.0)
+
+An immediate WM_CLOSE on a new window can reach shutdown before System2D is acquired
+(`0x52ED70` checks the byte at `0x6DFFD8`). The first Present occurs too early as well.
+Even after the reference count becomes positive, the shutdown at `0x50ADF0` still expects
+the screen fade controller at `0x6D74A0`. Keep the close request until a Present with this
+controller and post it back to the same window. To reproduce, put `tmnt2net-test.stop`
+in a fresh sweep instance directory before launching it. Check the deferred close message,
+successful settings save and absence of engine errors.
+
 The two-instance test in `tools/check_ride.ps1` accepts `-Stage 1-3`, `3-2` or `3-3`.
 It checks the original client up to the injected fault and the restarted client's replay
 against the host. A percentage of progress alone does not identify a faulting frame.

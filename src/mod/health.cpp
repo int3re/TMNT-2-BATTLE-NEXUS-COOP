@@ -209,10 +209,11 @@ using Run_t = void(__fastcall*)(void* player, void* edx);
 using StartArea_t = void(__fastcall*)(void* param, void* edx, int area, int index);
 StartArea_t oStartArea = nullptr;
 int g_area_test = 0;
+int g_area_index = -1;
 
 void __fastcall hkStartArea(void* param, void* edx, int area, int index) {
   LOGI("area test: area %d -> %d", area, g_area_test);
-  oStartArea(param, edx, g_area_test, index);
+  oStartArea(param, edx, g_area_test, g_area_index >= 0 ? g_area_index : index);
 }
 float g_test = 0;  // [debug] health_test
 
@@ -387,6 +388,7 @@ void install(const Config& cfg) {
   g_clear_test = cfg.clear_test;
   g_clear_stages = cfg.clear_test_stages;
   g_area_test = cfg.area_test;
+  g_area_index = cfg.area_test_index;
   if (g_area_test > 0 && patch::bytes_are(game::kSetStartArea, game::kSetStartAreaHead, sizeof(game::kSetStartAreaHead)))
     patch::hook("[debug] area_test", game::kSetStartArea, (void*)&hkStartArea, (void**)&oStartArea);
   const uintptr_t vt = game::kGamePlayerVtable;

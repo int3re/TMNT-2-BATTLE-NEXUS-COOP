@@ -118,6 +118,9 @@ struct Config {
   bool log_cameras = false;      // log each camera scene's camera, caller and view window once (test runs)
   bool no_2d_fix = false;        // the 2D camera keeps the session's 16:9 as before 0.12.3 (test runs)
   int area_test = 0;             // > 0: whatever area the game starts, it is this one (test runs)
+  int area_test_index = -1;     // zero-based part of an area or round of a tournament
+  bool sweep_test = false;      // offscreen mock pair only: trace active stages and accept a stop file
+  int drop_input_frame = 0;     // lose the normal eight transmissions of this input in the mock test
   int jump_test = 0;             // every N frames everyone on the ground jumps (test runs)
   int enbu_test = 0;             // 1..7: the title menu goes straight to the team's dance at this rank
   int virtual_pads = 0;          // SDL virtual pads driven by the script ("PAD1.START")

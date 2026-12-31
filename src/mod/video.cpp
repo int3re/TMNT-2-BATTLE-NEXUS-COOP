@@ -37,6 +37,7 @@ bool g_start_windowed = false;  // started borderless/windowed (Alt+Enter allowe
 int g_render_w = 0, g_render_h = 0;  // the frame the game renders in a window
 SIZE g_windowed_client{};            // windowed client size, kept across Alt+Enter
 std::atomic<HWND> g_hwnd{nullptr};
+HWND g_early_close = nullptr;
 bool g_copy = false;  // D3DSWAPEFFECT_COPY: Present may target a rectangle
 RECT g_dest{};
 RECT g_last_client{};
@@ -481,6 +482,14 @@ bool filter(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) {
       if ((wp & 0xFFF0) == SC_CLOSE) LOGI("video: close asked from the system menu / taskbar / Alt+F4");
       return false;
     case WM_CLOSE:  // the game ignores it in fullscreen and leaves a window-less process in a window
+      // The first Present precedes game initialization. Shutdown requires
+      // System2D and the screen fade controller created after it.
+      if (!patch::read<uintptr_t>(game::kScreenFade) && !fixes::quitting()) {
+        LOGI("video: deferred close until the screen fade controller is ready");
+        g_early_close = hwnd;
+        *result = 0;
+        return true;
+      }
       LOGI("video: window closed (Alt+F4 / close button), quitting%s",
            (InSendMessageEx(nullptr) & ISMEX_SEND) ? " (sent by another thread or program)" : "");
       fixes::request_quit();
@@ -658,7 +667,7 @@ HRESULT WINAPI hkSetSamplerState(IDirect3DDevice9* dev, DWORD sampler, D3DSAMPLE
 // ever looked at: the draw calls themselves are left out (the card and the driver are most of what such
 // a frame costs), and the window shows a loading screen (hkPresent). tmnt2net's own drawing goes on.
 bool g_own_draw = false;  // hkPresent is drawing: tmnt2net's own calls
-bool skip_draw() { return netplay::catching_up() && !g_own_draw; }
+bool skip_draw() { return (netplay::catching_up() || g_cfg.sweep_test) && !g_own_draw; }
 
 using DrawPrimitive_t = HRESULT(WINAPI*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
 using DrawIndexedPrimitive_t = HRESULT(WINAPI*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT);
@@ -900,6 +909,17 @@ double ms_between(const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
 }
 
 HRESULT WINAPI hkPresent(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd, const RGNDATA* dirty) {
+  if (g_early_close && patch::read<uintptr_t>(game::kScreenFade)) {
+    PostMessageW(g_early_close, WM_CLOSE, 0, 0);
+    g_early_close = nullptr;
+  }
+  // The headless test still executes the game's scene and effects code on every
+  // frame. There is no need to present loading screens for invisible windows.
+  if (g_cfg.sweep_test && !g_cfg.replay_draws) {
+    if (!sim::starting_up() && !netplay::hurrying() && g_cfg.fps_limit > 0) limit_fps();
+    input::on_frame();
+    return D3D_OK;
+  }
   bool stats = tlog::enabled(tlog::Debug);
   LARGE_INTEGER t0{}, t1{}, t2{};
   if (stats) {
@@ -1141,7 +1161,21 @@ void install(const Config& cfg) {
     HANDLE t = CreateThread(
         nullptr, 0,
         [](void* secs) -> DWORD {
-          Sleep((DWORD)(uintptr_t)secs * 1000);
+          const DWORD timeout = (DWORD)(uintptr_t)secs * 1000;
+          if (g_cfg.sweep_test) {
+            // Either peer can be waiting for input from the other when the
+            // test finishes. Stop both even if no more frames are simulated.
+            const std::wstring stop = module_dir() + L"tmnt2net-test.stop";
+            const ULONGLONG until = GetTickCount64() + timeout;
+            while (GetTickCount64() < until) {
+              if (IsWindow(patch::read<HWND>(game::kHwnd)) &&
+                  GetFileAttributesW(stop.c_str()) != INVALID_FILE_ATTRIBUTES)
+                break;
+              Sleep(50);
+            }
+          } else {
+            Sleep(timeout);
+          }
           HWND hwnd = patch::read<HWND>(game::kHwnd);
           LOGI("debug: autoquit (%u frames presented)", g_frames);
           if (hwnd) PostMessageA(hwnd, WM_CLOSE, 0, 0);  // same path as the close button

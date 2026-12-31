@@ -243,8 +243,9 @@ constexpr uint8_t kFrameTimerWaitNew[] = {0xC3, 0x90, 0x90, 0x90};  // ret: tmnt
 
 // --- frame loop and determinism (stage 3, re/notes.md §10) --------------------------
 // Visual effects only. Return addresses of calls to the RpRandom thunk at
-// 0x528BD0 in ScreenEffectAccel.cpp and Snow.cpp (re/notes.md §10).
+// 0x528BD0 in ScreenEffectAccel.cpp, ScreenEffectRain.cpp and Snow.cpp (re/notes.md §10).
 constexpr uintptr_t kAccelAngleReturn = 0x40B1D0;
+constexpr uintptr_t kRainFirstReturn = 0x40BEC7, kRainLastReturn = 0x40C1B5;
 constexpr uintptr_t kSnowFirstReturn = 0x40CE9B, kSnowLastReturn = 0x40D07A;
 // CFramework::Flip (0x52C150): ProcessDispatcher::Dispatch, graphics Flip,
 // inputs Sync (vtable +0x34), file manager Sync (vtable +0xC).
@@ -660,6 +661,7 @@ constexpr uint8_t kMovieWaitCallOld[] = {0xE8, 0xA6, 0xE0, 0xFE, 0xFF};
 // +0xC stage (GetStageID 0x48A330). Callers: area map 0x4D9302 (after ClearArea 0x487840), new game
 // 0x4EC2E9, 0x4DF838, 0x4F9037. Areas with two stages: 0-2 (2), 1-1 (4), 4-3, 4-5, 4-6, 5-6.
 constexpr uintptr_t kSetStartArea = 0x4878A0;
+constexpr int kPpArea = 4, kPpAreaIndex = 8, kPpStage = 12;
 constexpr uint8_t kSetStartAreaHead[] = {0x8B, 0x44, 0x24, 0x04, 0x56, 0x8B, 0xF1};
 
 // --- stage camera (Game/System/Map/MapCamera.cpp) -----------------------------------
@@ -670,6 +672,10 @@ constexpr uintptr_t kCalcNiceZoom = 0x503C90;
 constexpr uint8_t kCalcNiceZoomHead[] = {0x83, 0xEC, 0x18, 0x8B, 0x41, 0x04, 0x57};
 
 // --- save file (System/Pc/PCSaveLoadManager.cpp) ---------------------------------
+constexpr uintptr_t kSaveManagerDtor = 0x539280;
+constexpr uint8_t kSaveManagerDtorHead[] = {0x56, 0x8B, 0xF1, 0xC7, 0x06, 0xBC, 0x44, 0x66, 0x00};
+constexpr uintptr_t kSaveTaskVtable = 0x664580, kSaveWarningVtable = 0x664518;
+constexpr int kManagerSaveTask = 8, kSaveTaskWarning = 4, kSaveTaskState = 0x10;
 // 0x538FD0 builds "<exe folder>\tmntsave.dat" (esi = buffer) for every read (0x53968F)
 // and write (0x539557): sprintf("%s%s%s", drive, dir, name) with the name pushed here.
 constexpr uintptr_t kSaveNamePush = 0x53900B;

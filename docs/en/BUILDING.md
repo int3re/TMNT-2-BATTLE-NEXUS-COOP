@@ -137,6 +137,33 @@ It induces one desync, interrupts the connection during rejoin, checks that the 
 and compares both simulation logs. When the windows close, it verifies that both instances released the
 stage without exceptions and saved `TMNT2.ini`. Logs remain in the test directory.
 
+## Synchronization and client restarts on every stage
+
+After building Release, run these commands from the repository root on Windows. The game archives
+and build must be on the same volume. These examples check the first three stages, dropped
+inputs on 4-4 and the third round of the third tournament.
+
+```powershell
+python tools/check_stages.py 'D:\Games\Battle Nexus' --jobs 2 --ids 1 2 3
+python tools/check_stages.py 'D:\Games\Battle Nexus' --ids 19 --delay 12 --drop-input 2133
+python tools/check_stages.py 'D:\Games\Battle Nexus' --ids 90 --fault 1560
+python tools/check_stages.py 'D:\Games\Battle Nexus' --ids 90 --quit-on-save --fps 165
+```
+
+Omit `--ids` to check all 66 campaign stages and 40 tournament rounds. IDs follow the game's stage
+table. Each part of an area has its own ID, 4 is a menu and is skipped, and 68–107 are tournament
+rounds. Each pair runs muted and offscreen with the local Steam mock. By default the game simulates
+the scene and skips GPU draw calls. Add `--render` for full rendering. For a simulated 50 ms round
+trip use `--latency 25`. Increase `--timeout` in seconds if needed.
+
+The test covers a segment of each stage. It induces one desync at session frame 2490, waits for the
+client to restart and compares the frame logs before the fault, during replay and after rejoining.
+The short round 90 defaults to a restart at frame 1560. A separate `--quit-on-save`
+scenario waits for the tournament save, compares progress and tests closing the game while
+the notification is on screen. With `--drop-input` the test verifies the client retransmitted the lost input. Each stage's
+settings, logs and `result.json` stay under `build/stages-*`. To stop after the active tests, create
+a file named `pause` at the root of the run. Failures and skipped cases produce a nonzero exit code.
+
 ## A new version
 
 1. The version number is in `src/common/version.h`.

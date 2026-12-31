@@ -126,7 +126,8 @@ ping.
 
 ### "Waiting: P2 …" (Ожидание: P2 …)
 
-The game is waiting for this player's input: their link has dropped or their game has frozen. If the link does
+The game is waiting for this player's input. If the link is up and the wait continues, check their mod version.
+Starting with 0.20.0 the client can resend older input after a burst of packet loss. If the link does
 not come back, the player drops out and the game goes on without them. What to do next: see
 [If the connection drops](NETPLAY.md#if-the-connection-drops).
 
@@ -153,8 +154,8 @@ the update check.
 This should not happen. The game of the player whose game went another way rejoins by itself, up to four times
 in a row. If that does not help, the player leaves the session with a message.
 
-Update every PC to 0.19.0 and start a fresh session. Earlier versions could desync on 1-3 and 3-3
-because of speed lines and snow. Rejoining could trigger the same desync when replaying those frames.
+Update every PC to 0.20.0 and start a fresh session. Earlier versions could desync due to speed lines on 1-3,
+snow on 3-3 or rain on 10-2 and 10-3. Rejoining could trigger the same desync when replaying those frames.
 
 If it happens again, send the logs that the mod saves next to the game at the moment of the desync:
 

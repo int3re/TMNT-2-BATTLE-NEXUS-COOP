@@ -2,11 +2,12 @@
 
 [← Back to the mod's page](../../README.en.md) · [All documentation](README.md) · [Русский](../CHANGELOG.md)
 
-The current version is **0.19.0**. A detailed description of every version for players is in
+The current version is **0.20.0**. A detailed description of every version for players is in
 [`dist/README.md`](../../dist/README.md) and is installed together with the mod.
 
 - [Version compatibility in network play](#version-compatibility-in-network-play)
 - [Launcher](#launcher)
+- [0.20.0](#0200)
 - [0.19.0](#0190)
 - [0.18.1](#0181)
 - [0.18.0](#0180)
@@ -24,7 +25,8 @@ with another version and says why.
 
 | Mod versions | Protocol |
 |---|---|
-| **0.19.0** | 18 |
+| **0.20.0** | 19 |
+| 0.19.0 | 18 |
 | 0.18.0 – 0.18.1 | 17 |
 | 0.17.1 – 0.17.3 | 16 |
 | 0.17.0 | 15 |
@@ -104,6 +106,12 @@ The launcher has versions of its own: it is updated separately from the mod.
 - It waits for the game to close if an update arrives while the game is open.
 - A proxy for GitHub: as in Windows, a VPN client on this PC, or your own address.
 - Releases of the mod come with `tmnt2net-latest.json`, the release description for the launcher.
+
+## 0.20.0
+- Closing the window during startup now waits for the game's graphics system to initialize before shutting down.
+- Quitting just after a tournament save closes the notification before the message manager is destroyed. This fixes the `m_pSave == NULL` assertion.
+- **Protocol 19** requires all players to update. Rain now uses a separate random number generator. Different camera settings could cause a desync on 10-2 and 10-3 that repeated on rejoin.
+- A client can now resend older inputs if the host is waiting for them. A burst of lost packets could stall the session at a delay of 8 frames or more.
 
 ## 0.19.0
 - **Protocol 18** requires everyone to update. Speed lines on 1-3 and snow on 3-3 now use a separate random number generator. Previously, a different number of particles could cause a desync both in live play and during replay.

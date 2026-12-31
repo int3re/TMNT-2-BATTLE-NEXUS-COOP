@@ -122,6 +122,36 @@ void __fastcall hkDispatcherTerminate(void* self, void* edx) {
   if (ordered) LOGI("shutdown: stage and root sequence released in dependency order");
 }
 
+// PCSaveLoadManager expects the save sequence to have finished by the time
+// it destroys the message manager. WM_CLOSE can interrupt the notification.
+// The write is synchronous in state 0. States 1..4 only show its result.
+void release_save_result(uintptr_t manager) {
+  auto& task = *reinterpret_cast<uintptr_t*>(manager + game::kManagerSaveTask);
+  if (!task || patch::read<uintptr_t>(task) != game::kSaveTaskVtable) return;
+  const unsigned state = patch::read<unsigned>(task + game::kSaveTaskState);
+  if (state < 1 || state > 4) return;
+  // Follow the normal close order at 0x539CFA and 0x538741. Both objects
+  // have scalar deleting destructors in slot 0. The warning owns a UI frame.
+  using Destroy = void*(__thiscall*)(uintptr_t, unsigned);
+  auto& warning = *reinterpret_cast<uintptr_t*>(task + game::kSaveTaskWarning);
+  if (warning) {
+    if (patch::read<uintptr_t>(warning) != game::kSaveWarningVtable) return;
+    patch::read<Destroy>(game::kSaveWarningVtable)(warning, 1);
+    warning = 0;
+  }
+  patch::read<Destroy>(game::kSaveTaskVtable)(task, 1);
+  task = 0;
+  LOGI("shutdown: released the save result before the message manager (state %u)", state);
+}
+
+using SaveManagerDtor_t = void(__fastcall*)(void*, void*);
+SaveManagerDtor_t oSaveManagerDtor = nullptr;
+
+void __fastcall hkSaveManagerDtor(void* self, void* edx) {
+  if (g_quitting) release_save_result(reinterpret_cast<uintptr_t>(self));
+  oSaveManagerDtor(self, edx);
+}
+
 int WINAPI hkMessageBoxA(HWND hwnd, LPCSTR text, LPCSTR caption, UINT type) {
   LOGE("the game shows a message box: \"%s\" (caption \"%s\")", text ? text : "", caption ? caption : "");
   if (g_quitting) {  // the player already closed the game: no error dialog on the way out
@@ -252,6 +282,9 @@ void install_diagnostics(const Config& cfg) {
 
 void install(const Config& cfg) {
   g_cfg = cfg;
+  if (patch::bytes_are(game::kSaveManagerDtor, game::kSaveManagerDtorHead, sizeof(game::kSaveManagerDtorHead)))
+    patch::hook("PCSaveLoadManager (close save result first)", game::kSaveManagerDtor,
+                (void*)&hkSaveManagerDtor, (void**)&oSaveManagerDtor);
   if (patch::bytes_are(game::kDispatcherTerminate, game::kDispatcherTerminateHead, sizeof(game::kDispatcherTerminateHead)))
     patch::hook("CProcessDispatcher::Terminate (stage before root)", game::kDispatcherTerminate,
                 (void*)&hkDispatcherTerminate, (void**)&oDispatcherTerminate);

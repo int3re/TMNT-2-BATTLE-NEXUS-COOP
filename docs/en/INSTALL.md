@@ -95,7 +95,7 @@ What happens:
 
 ## Checking that the mod works
 
-- the line `tmnt2net 0.19.0` is visible under the title menu;
+- the line `tmnt2net 0.20.0` is visible under the title menu;
 - the title menu has the items **NETWORK GAME** (СЕТЕВАЯ ИГРА) and **MOD SETTINGS** (НАСТРОЙКИ МОДА);
 - `tmnt2net.log` has appeared in the game folder, and at its beginning is the line
   `TMNT2.exe sha256 … (NA retail 2004, supported)`.

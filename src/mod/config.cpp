@@ -257,6 +257,14 @@ bool load_config(const std::wstring& path, Config& cfg) {
   if (!v.empty()) cfg.map_area = atoi(v.c_str());
   v = get(path, L"debug", L"area_test");
   if (!v.empty()) cfg.area_test = std::max(0, atoi(v.c_str()));
+  v = get(path, L"debug", L"area_test_index");
+  if (!v.empty()) cfg.area_test_index = std::clamp(atoi(v.c_str()), -1, 9);
+  if (cfg.offscreen && cfg.no_activate && cfg.multi_instance && cfg.transport == "mock" && cfg.autoquit > 0)
+    get_bool(path, L"debug", L"sweep_test", cfg.sweep_test);
+  if (cfg.sweep_test) {
+    v = get(path, L"debug", L"drop_input_frame");
+    if (!v.empty()) cfg.drop_input_frame = std::max(0, atoi(v.c_str()));
+  }
   v = get(path, L"debug", L"jump_test");
   if (!v.empty()) cfg.jump_test = std::max(0, atoi(v.c_str()));
   v = get(path, L"debug", L"enbu_test");

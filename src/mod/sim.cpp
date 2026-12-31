@@ -127,10 +127,12 @@ RpRandomSeed_t oRpRandomSeed = nullptr;
 std::minstd_rand g_effect_rng;
 
 uint32_t __cdecl hkRpRandom() {
-  // Snowflake resets and speed lines depend on the local view. Their draws
+  // Rain, snowflake resets and speed lines depend on the local view. Their draws
   // must not advance the RNG used for gameplay, including during catch-up.
   const auto from = reinterpret_cast<uintptr_t>(_ReturnAddress());
-  if ((from == game::kAccelAngleReturn || (from >= game::kSnowFirstReturn && from <= game::kSnowLastReturn)) &&
+  if ((from == game::kAccelAngleReturn ||
+       (from >= game::kRainFirstReturn && from <= game::kRainLastReturn) ||
+       (from >= game::kSnowFirstReturn && from <= game::kSnowLastReturn)) &&
       netplay::active())
     return g_effect_rng();
   ++g_rng_calls;

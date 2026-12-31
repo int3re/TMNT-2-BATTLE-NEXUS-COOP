@@ -1,21 +1,23 @@
 {
-  "version": "0.19.0",
-  "protocol": 18,
+  "version": "0.20.0",
+  "protocol": 19,
   "date": "2026-12-31",
-  "title": "Сетевые уровни 1-3 и 3-3",
+  "title": "Дождь на 10-2 и 10-3 и потеря пакетов",
   "notes": [
-    "Обновитесь всей командой. Для игры по сети нужен протокол 18.",
-    "Исправлены рассинхронизации из-за эффектов ускорения на 1-3 и снега на 3-3.",
-    "После перезапуска сохраняются журналы предыдущей игры."
+    "Обновите мод у всех игроков. Для сетевой игры нужен протокол 19.",
+    "Дождь на 10-2 и 10-3 больше не вызывает рассинхрон при игре и повторном входе.",
+    "Исправлено бесконечное ожидание ввода при потере нескольких пакетов подряд.",
+    "Исправлены ошибки при закрытии игры во время запуска и сразу после сохранения."
   ],
-  "title_en": "Online stages 1-3 and 3-3",
+  "title_en": "Rain on 10-2 and 10-3 and packet loss",
   "notes_en": [
-    "Everyone needs to update for online play with protocol 18.",
-    "Fixed desyncs caused by speed lines on 1-3 and snow on 3-3.",
-    "Restarting the game now keeps the previous run's logs."
+    "Update every player's mod for online play with protocol 19.",
+    "Rain on 10-2 and 10-3 no longer causes desyncs during play or when rejoining.",
+    "Fixed an endless wait for player input after several consecutive packets were lost.",
+    "Fixed errors when closing the game during startup or just after saving."
   ],
   "protocols": {
-    "0.19.0": 18,
+    "0.20.0": 19, "0.19.0": 18,
     "0.18.1": 17, "0.18.0": 17,
     "0.17.3": 16, "0.17.2": 16, "0.17.1": 16, "0.17.0": 15, "0.16.7": 14, "0.16.6": 14, "0.16.5": 13, "0.16.4": 13,
     "0.16.3": 12, "0.16.2": 11, "0.16.1": 11, "0.16.0": 11

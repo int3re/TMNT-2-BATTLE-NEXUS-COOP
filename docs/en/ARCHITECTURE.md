@@ -170,8 +170,10 @@ sequenceDiagram
   from every player for every frame, and a client that changes its delay neither skips nor repeats frames.
 - **Two channels.** Control packets go over a reliable ordered channel, input and frame bundles over an
   unreliable one.
-- **Redundancy instead of resends.** Every input packet and every frame-bundle packet carries the last 8
-  frames, so the loss of individual packets does not hold the game up.
+- **Packet loss.** Regular input and frame packets carry the latest 8 frames. Since 0.20.0 the client
+  retains inputs from the current frame through the maximum delay, inclusive. If the host's `PT_Roster`
+  says it is waiting for this player, the client sends older inputs in a separate `PT_Input` packet.
+  It omits frames for which the host has already sent a bundle.
 - **Speed.** The game runs at the speed of the slowest participant: a frame waits for everyone's input.
 
 ### Packets
@@ -186,7 +188,7 @@ All the structures are in `src/common/protocol.h`: packed, little-endian, no poi
 | `PT_Roster` | host → all | who is in the game, readiness, pings, whom the game is waiting for |
 | `PT_Record` | host → a player | the progress record everyone plays with, and the host's settings |
 | `PT_Start` | host → all | the start: input delay, participants |
-| `PT_Input` | client → host | own input, the last 8 frames |
+| `PT_Input` | client → host | own input, up to 8 frames in reverse order |
 | `PT_Frames` | host → clients | frame bundles, the last 8 |
 | `PT_Hash` | client → host | a checksum of the state |
 | `PT_Desync` | host → all | from which frame and for whom the checksums differ |
@@ -317,6 +319,7 @@ differently must not play together.
 | 16 | 0.17.1 | the world map's menu is also opened by a gamepad's SELECT (the keyboard's Esc) |
 | 17 | 0.18.0 | shared ride camera and missing frame requests during catch-up |
 | 18 | 0.19.0 | snow and speed lines use a separate random number generator during network play |
+| 19 | 0.20.0 | rain uses the effects generator during network play |
 
 ## Testing and debugging
 
@@ -332,6 +335,9 @@ Network play can be tested on one PC: several copies of the game in different fo
 | `offscreen`, `no_activate` | the window beyond the edge of the desktop, focus is not taken |
 | `determinism`, `record`, `replay` | the frame log, recording the input to a file and replaying it |
 | `area_test`, `clear_test` | start from a given area, count the stage as cleared |
+| `area_test_index` | zero-based part of an area or tournament round for `area_test` |
+| `sweep_test` | log active stage IDs and exit on `tmnt2net-test.stop` in hidden Steam mock instances with a quit timer |
+| `drop_input_frame` | in `sweep_test`, omit regular client input packets containing this frame |
 | `replay_draws = 1` | draw the frames while catching up, as before 0.16.5 |
 | `net_outage = at,for` | cut a client's link for a given time |
 

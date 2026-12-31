@@ -1333,9 +1333,28 @@ void tick(uint32_t now) {
     g_mine_new = false;
     tmnp::InputPacket ip{};
     ip.player = (uint8_t)g_me;
-    for (auto it = g_mine.rbegin(); it != g_mine.rend() && ip.count < tmnp::kHistory; ++it)
-      ip.items[ip.count++] = *it;
-    send_to(g_host_via, g_host, ip, tmnp::PT_Input, Channel::Input);
+    auto it = g_mine.rbegin();
+    while (it != g_mine.rend() && ip.count < tmnp::kHistory) ip.items[ip.count++] = *it++;
+    // Test a burst of lost client packets long enough to exhaust the normal redundancy.
+    const uint32_t drop = g_cfg.drop_input_frame;
+    if (!drop || ip.items[0].frame < drop || ip.items[0].frame >= drop + tmnp::kHistory)
+      send_to(g_host_via, g_host, ip, tmnp::PT_Input, Channel::Input);
+    else
+      LOGD("sweep: dropping input packet ending at %u", ip.items[0].frame);
+    // At a delay of eight frames or more, the very input the host still needs
+    // can be older than every item in the regular packet. The host already
+    // indicates whom it is waiting for in the roster. Retry unconfirmed older
+    // inputs on that signal, in ordinary packets, until it advances.
+    if (resend && g_me >= 0 && g_me < kMax && (g_waiting & (1u << g_me))) {
+      while (it != g_mine.rend() && it->frame > g_newest) {
+        tmnp::InputPacket older{};
+        older.player = ip.player;
+        while (it != g_mine.rend() && it->frame > g_newest && older.count < tmnp::kHistory)
+          older.items[older.count++] = *it++;
+        LOGD("net: resending older input %u..%u", older.items[older.count - 1].frame, older.items[0].frame);
+        send_to(g_host_via, g_host, older, tmnp::PT_Input, Channel::Input);
+      }
+    }
   }
   while (!g_hash_out.empty()) {
     tmnp::HashPacket hp{};
@@ -1722,6 +1741,7 @@ void prepare(Config& cfg) {
     g_resyncs = (int)wcstol(cl.c_str() + at + 17, nullptr, 10);
     cfg.quick_start = true;  // reach the title without waiting for a button after a restart
     cfg.rng_mutant_frame = 0;  // [debug] the desync test makes one desync, not one per restart
+    cfg.drop_input_frame = 0;
   }
   at = cl.find(L"-tmnt2net-auto=");  // the page's start: the host waits for this many players
   if (at != std::wstring::npos) cfg.auto_start = (int)wcstol(cl.c_str() + at + 15, nullptr, 10);
@@ -2181,7 +2201,10 @@ void submit(uint32_t frame, const sim::PadInput& pad, uint16_t movie, uint8_t fl
     g_mine_new = true;
   }
   if (want > g_submitted) g_submitted = want;
-  while (g_mine.size() > tmnp::kHistory) g_mine.pop_front();
+  // submit(N) runs before waiting for N. Keep N through N + the largest
+  // delay, including any larger fixed delay configured by the host.
+  const size_t keep_inputs = std::max(g_delay, kMaxDelay) + 1;
+  while (g_mine.size() > keep_inputs) g_mine.pop_front();
 }
 
 // A replayed session is not heard: its sounds, played ten and more times as fast, are noise. The game's
@@ -2386,7 +2409,18 @@ bool frame_input(uint32_t frame, sim::FrameInput* out) {
   }
   bool fast = boot || (hurry && g_newest > frame + 30);
   uint32_t newest = g_newest;
+  const bool wait_for_test_client = g_cfg.sweep_test && g_role == Role::Host && b.players == 1;
   lk.unlock();
+  if (g_cfg.sweep_test) {
+    // Let even a slow replay overtake a host running an accelerated test.
+    if (wait_for_test_client) Sleep(12);
+    if (frame % 30 == 0) {
+      if (patch::read<uintptr_t>(game::kActiveStagePtr))
+        LOGI("sweep: area %d index %d stage %d players %u frame %u",
+             patch::read<int>(game::kPlayParam + game::kPpArea), patch::read<int>(game::kPlayParam + game::kPpAreaIndex),
+             patch::read<int>(game::kPlayParam + game::kPpStage), unsigned(b.players), frame);
+    }
+  }
   slow_report(frame);
   midjoin::frame_players(frame, b.players);  // a player new in this frame gets into the team
   static int last_progress = -1;
