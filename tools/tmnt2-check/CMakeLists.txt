@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(TMNT2-Check VERSION 1.0.0 LANGUAGES CXX RC)
+project(TMNT2-Check VERSION 1.1.0 LANGUAGES CXX RC)
 
 # Standalone diagnostic. Configuring it must not require the game, SDL or Steam.
 configure_file(version.rc.in version.rc @ONLY)
-add_executable(TMNT2-Check WIN32 main.cpp ../../src/common/sha256.cpp
+add_executable(TMNT2-Check WIN32 main.cpp exe.cpp resources.cpp ../../src/common/sha256.cpp
   "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
 target_include_directories(TMNT2-Check PRIVATE ../../src)
 target_compile_features(TMNT2-Check PRIVATE cxx_std_17)

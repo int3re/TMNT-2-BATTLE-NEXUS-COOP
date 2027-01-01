@@ -1,108 +1,22 @@
-// Read the on-disk PE, never load or run the game. Only the report is written.
-#include "common/sha256.h"
+// Read the on-disk files only. Nothing is loaded into the game or sent anywhere.
+#include "check.h"
 
 #include <windows.h>
 #include <commdlg.h>
 
-#include <algorithm>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <sstream>
 #include <string>
-#include <vector>
 
 namespace {
-namespace fs = std::filesystem;
-using Bytes = std::vector<uint8_t>;
-
 const wchar_t* tr(const wchar_t* ru, const wchar_t* en) {
   return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN ? ru : en;
-}
-
-bool read_game(const fs::path& path, Bytes& data) {
-  std::ifstream in(path, std::ios::binary | std::ios::ate);
-  const std::streamoff size = in.tellg();
-  if (size <= 0 || size > 64 * 1024 * 1024) return false;
-  data.resize(static_cast<size_t>(size));
-  in.seekg(0);
-  return !!in.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(size));
-}
-
-template <typename T>
-bool read_at(const Bytes& data, size_t offset, T& out) {
-  if (offset > data.size() || sizeof(T) > data.size() - offset) return false;
-  std::memcpy(&out, data.data() + offset, sizeof(T));
-  return true;
-}
-
-bool describe_exe(const Bytes& data, std::ostream& out) {
-  IMAGE_DOS_HEADER dos{};
-  if (!read_at(data, 0, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0) return false;
-  IMAGE_NT_HEADERS32 nt{};
-  const auto pe = static_cast<size_t>(dos.e_lfanew);
-  if (!read_at(data, pe, nt) || nt.Signature != IMAGE_NT_SIGNATURE ||
-      nt.FileHeader.Machine != IMAGE_FILE_MACHINE_I386 || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC ||
-      nt.FileHeader.SizeOfOptionalHeader < sizeof(IMAGE_OPTIONAL_HEADER32) ||
-      !nt.FileHeader.NumberOfSections || nt.FileHeader.NumberOfSections > 96) return false;
-
-  uint8_t hash[32];
-  if (!sha256_bytes(data.data(), data.size(), hash)) return false;
-  out << "TMNT2-Check " CHECK_VERSION "\r\nTMNT2.exe Size=" << data.size() << " SHA256=" << to_hex(hash, 32)
-      << "\r\nPE32 ImageBase=0x" << std::hex << nt.OptionalHeader.ImageBase
-      << " EntryRVA=0x" << nt.OptionalHeader.AddressOfEntryPoint << " Timestamp=0x" << nt.FileHeader.TimeDateStamp
-      << std::dec << "\r\nSections=" << nt.FileHeader.NumberOfSections << "\r\n";
-
-  // Hash raw section bytes, including file padding, just like the PowerShell check in issue #1.
-  size_t offset = pe + offsetof(IMAGE_NT_HEADERS32, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
-  for (unsigned i = 0; i < nt.FileHeader.NumberOfSections; ++i, offset += sizeof(IMAGE_SECTION_HEADER)) {
-    IMAGE_SECTION_HEADER sec{};
-    if (!read_at(data, offset, sec)) return false;
-    const size_t start = sec.PointerToRawData, size = sec.SizeOfRawData;
-    if (start > data.size() || size > data.size() - start) return false;
-    for (const char* name : {".text", ".rdata", ".data"}) {
-      if (std::strncmp(reinterpret_cast<const char*>(sec.Name), name, sizeof(sec.Name)) != 0) continue;
-      if (!sha256_bytes(data.data() + start, size, hash)) return false;
-      out << name << " RVA=0x" << std::hex << sec.VirtualAddress << " Offset=0x" << start << std::dec
-          << " Size=" << size << " VirtualSize=" << sec.Misc.VirtualSize << " SHA256=" << to_hex(hash, 32) << "\r\n";
-    }
-  }
-  return true;
-}
-
-void describe_dat(const fs::path& dir, std::ostream& out) {
-  out << "\r\nTMNT*.DAT (bytes)\r\n";
-  WIN32_FIND_DATAW f{};
-  HANDLE find = FindFirstFileW((dir / L"TMNT*.DAT").c_str(), &f);
-  if (find == INVALID_HANDLE_VALUE) {
-    out << (GetLastError() == ERROR_FILE_NOT_FOUND ? "(none)" : "(unavailable)") << "\r\n";
-    return;
-  }
-  std::vector<std::string> files;
-  do {
-    // Limit the report to simple game archive names. Do not open DAT files or include saves.
-    const std::wstring name = f.cFileName;
-    if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || name.size() < 8 ||
-        _wcsnicmp(name.c_str(), L"TMNT", 4) || !_wcsnicmp(name.c_str(), L"TMNTSAVE", 8) ||
-        _wcsicmp(name.c_str() + name.size() - 4, L".DAT") ||
-        name.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-", 4) != name.size() - 4)
-      continue;
-    const uint64_t size = (uint64_t(f.nFileSizeHigh) << 32) | f.nFileSizeLow;
-    files.emplace_back(fs::path(name).u8string() + " " + std::to_string(size));
-  } while (FindNextFileW(find, &f));
-  const bool complete = GetLastError() == ERROR_NO_MORE_FILES;
-  FindClose(find);
-  std::sort(files.begin(), files.end());
-  for (const auto& file : files) out << file << "\r\n";
-  if (!complete) out << "(incomplete)\r\n";
-  else if (files.empty()) out << "(none)\r\n";
 }
 
 bool save_report(const fs::path& dir, const std::string& report, fs::path& saved) {
   // A repeated double click must not overwrite an existing report or follow a link to another file.
   for (int i = 1; i <= 999; ++i) {
     auto suffix = i == 1 ? L"" : L"-" + std::to_wstring(i);
-    saved = dir / (L"TMNT2-Check" + suffix + L".txt");
+    saved = dir / (L"TMNT2-Check-" CHECK_VERSION + suffix + L".txt");
     HANDLE file = CreateFileW(saved.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
       if (GetLastError() == ERROR_FILE_EXISTS) continue;
@@ -114,6 +28,25 @@ bool save_report(const fs::path& dir, const std::string& report, fs::path& saved
     return CloseHandle(file) && ok;
   }
   return false;
+}
+
+bool present(const fs::path& path) {
+  DWORD attrs = GetFileAttributesW(path.c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// Pick the archive itself so an empty directory cannot be mistaken for an installation.
+bool pick(fs::path& path, const wchar_t* filter, const wchar_t* title) {
+  wchar_t buffer[32768]{};
+  OPENFILENAMEW dialog{sizeof(dialog)};
+  dialog.lpstrTitle = title;
+  dialog.lpstrFilter = filter;
+  dialog.lpstrFile = buffer;
+  dialog.nMaxFile = ARRAYSIZE(buffer);
+  dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_DONTADDTORECENT;
+  if (!GetOpenFileNameW(&dialog)) return false;
+  path = buffer;
+  return true;
 }
 
 int run(bool quiet) {
@@ -128,33 +61,62 @@ int run(bool quiet) {
     return fail(L"Не удалось определить папку утилиты.", L"Could not locate the utility folder.");
   const fs::path dir = fs::path(path).parent_path();
   fs::path exe = dir / L"TMNT2.exe";
-  if (!quiet && GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
-    path[0] = 0;
-    OPENFILENAMEW dialog{sizeof(dialog)};
-    dialog.lpstrTitle = tr(L"Выберите оригинальный TMNT2.exe в папке игры", L"Select the original TMNT2.exe in the game folder");
-    dialog.lpstrFilter = L"TMNT2.exe\0TMNT2.exe\0";
-    dialog.lpstrFile = path;
-    dialog.nMaxFile = ARRAYSIZE(path);
-    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_DONTADDTORECENT;
-    if (!GetOpenFileNameW(&dialog)) {
+  if (!quiet && !present(exe)) {
+    if (!pick(exe, L"TMNT2.exe\0TMNT2.exe\0",
+              tr(L"Выберите оригинальный TMNT2.exe", L"Select the original TMNT2.exe"))) {
       if (!CommDlgExtendedError()) return 2;
       return fail(L"Положите утилиту рядом с TMNT2.exe и повторите.", L"Place this utility next to TMNT2.exe and try again.");
     }
-    exe = path;
   }
 
-  Bytes data;
+  Build build{};
   std::ostringstream report;
-  if (_wcsicmp(exe.filename().c_str(), L"TMNT2.exe") || !read_game(exe, data) || !describe_exe(data, report))
+  if (_wcsicmp(exe.filename().c_str(), L"TMNT2.exe") || !describe_exe(exe, build, report))
     return fail(L"Не удалось прочитать TMNT2.exe. Выберите исходный файл игры для Windows.",
                 L"Could not read TMNT2.exe. Select the original Windows game executable.");
-  describe_dat(exe.parent_path(), report);
+
+  auto game = exe.parent_path();
+  if (!present(game / L"TMNT.DAT")) {
+    if (present(dir / L"TMNT.DAT")) {
+      game = dir;
+    } else if (!quiet) {
+      fs::path archive;
+      if (pick(archive, L"TMNT.DAT\0TMNT.DAT\0",
+               tr(L"Выберите TMNT.DAT в папке установленной игры", L"Select TMNT.DAT in the installed game folder"))) {
+        if (_wcsicmp(archive.filename().c_str(), L"TMNT.DAT"))
+          return fail(L"Нужен файл TMNT.DAT из папки игры.", L"Select TMNT.DAT from the game folder.");
+        game = archive.parent_path();
+      } else if (MessageBoxW(nullptr,
+                 tr(L"TMNT.DAT не выбран. Сохранить неполный отчёт без проверки сетевых данных?",
+                    L"No TMNT.DAT selected. Save an incomplete report without a network comparison?"),
+                 L"TMNT2-Check", MB_YESNO | MB_DEFBUTTON2) != IDYES) {
+        return 2;
+      }
+    }
+  }
+
+  const Archives archives = describe_resources(game, report);
   fs::path saved;
   if (!save_report(dir, report.str(), saved))
     return fail(L"Не удалось записать отчёт. Перенесите утилиту в «Загрузки» и запустите снова.",
                 L"Could not save the report. Move this utility to Downloads and run it again.");
   if (!quiet) {
-    std::wstring message = tr(L"Отчёт сохранён рядом с утилитой.\n\n", L"Report saved next to this utility.\n\n");
+    std::wstring message;
+    if (build == Build::EU)
+      message = tr(L"Распознан оригинальный европейский EXE.\n", L"Original EU executable identified.\n");
+    else if (build == Build::Reference)
+      message = tr(L"Распознан EXE, который поддерживает мод 0.20.0.\n", L"Reference EXE for mod 0.20.0 identified.\n");
+    else
+      message = tr(L"У этой сборки другой хеш EXE.\n", L"Unrecognized EXE hash.\n");
+    if (archives == Archives::Missing)
+      message += tr(L"Нет данных TMNT.DAT. Повторите проверку, выбрав файл из папки установленной игры.",
+                    L"TMNT.DAT unavailable. Try again with the archive from your game installation.");
+    else if (archives == Archives::Partial)
+      message += tr(L"Часть файлов не найдена или недоступна. Список есть в отчёте.",
+                    L"Some game files are missing or unreadable. See the report for details.");
+    else
+      message += tr(L"Отпечаток игровых данных рассчитан.", L"Game data fingerprint calculated.");
+    message += tr(L"\n\nОтчёт сохранён рядом с утилитой.\n", L"\n\nReport saved next to this utility.\n");
     message += saved.native();
     message += tr(L"\n\nПроверьте отчёт и прикрепите только этот TXT к ответу на GitHub. Ничего не отправлено автоматически.",
                   L"\n\nReview and attach only this TXT to your GitHub reply. Nothing was sent automatically.");
